@@ -1,2 +1,84 @@
-# muse-charm-apps
-Reusable Muse Charm app templates: glanceable full-stack apps for the Muse Charm (dash, maps, mail, passes, messages, email, card guide), built with the Create Charm Apps design system.
+# Muse Charm Apps — reusable templates
+
+A collection of seven purpose-built apps for the **Muse Charm**, the small
+round OLED companion device for Muse.
+Each app is a fullstack TypeScript artifact (React client + server actions +
+Drizzle schema) designed from the start for a ~2-inch round screen: glanceable
+first screens, huge touch targets, true-black OLED backgrounds, and type sized
+for a wrist-distance glance — not a phone UI shrunk down.
+
+These are the public template versions of a working personal fleet. All
+personal data has been removed and replaced with clearly fictional sample
+seed data, so every template runs and renders meaningfully out of the box.
+Fork one, swap in your own data source, and make it yours.
+
+## The apps
+
+| App | What it does |
+| --- | --- |
+| [muse-dash](muse-dash/) | **Muse Dash (Charm App)** — a glance dashboard of your agent's work: a big needs-you count, topical item groups, status counts, and today's agenda, fed by the same data as a full-size dashboard space. |
+| [maps](maps/) | **Maps (Charm App)** — a live map with GPS follow mode, saved trips, and fully in-app step-by-step navigation: transit directions and turn-by-turn walking directions with per-leg distances and remaining time at your walking pace. |
+| [mail](mail/) | **Mail (Charm App)** — physical mail and package pickups: waiting pickups with large scannable QR codes (tap for a full-screen QR), in-transit packages, daily mail, and a durable *mark picked up* action. |
+| [card-guide](card-guide/) | **Card Guide (Charm App)** — answers "which rewards card should I use?" by category and merchant, with quarterly cap progress, your wallet cards, partner upside, and recent misses. |
+| [messages](messages/) | **Messages (Charm App)** — one unified cross-platform conversation list: exactly one row per contact or group chat, newest first, with needs-reply markers and staged drafts. |
+| [email](email/) | **Email (Charm App)** — a unified Gmail + Outlook inbox: one newest-first list across both mailboxes, subject-based threading, and a read view per thread. |
+| [passes](passes/) | **Passes (Charm App)** — a passes wallet for movie tickets and other QR passes: add a pass from a QR payload or an uploaded QR image, tap for a full-screen scannable code, mark used, delete. |
+
+## Design principles
+
+Every app in this repo follows the same Charm design system:
+
+- **Glance first.** The first screen answers one question in about seven
+  seconds: a hero count, the top one or two items by name, and one primary
+  action. Everything else is one tap away.
+- **Native Charm scale.** Top inset of 48px to clear the round screen's top
+  curve; primary buttons ~96px tall with ~31px labels; body text ~27px;
+  nothing below 22px; list rows ~112px; gaps of at least 12px between
+  targets. No hover-only actions.
+- **OLED true black.** The page background is `#000000` in every scheme.
+  Only rows, cards, and pills carry fills.
+- **Three pill tiers.** Main rows are slate blue (`#2c3a52`) with near-white
+  text; action pills are white with dark text; dismiss/Close pills are a
+  medium neutral grey with light text. Icons stay neutral — the device theme
+  color belongs to the device, not the app.
+- **Self-contained.** Nothing external opens from a Charm app: no deep links
+  out, no external embeds, no runtime fetches. Data is embedded or served by
+  the app's own server actions; maps render in-app. (Maps is the one
+  exception, with a live map and device GPS, because a live map cannot be
+  baked in.)
+- **Fullstack, always.** Every app has a server layer with durable state and
+  published actions, so state changes (marking a package picked up, adding a
+  pass, syncing dashboard data) persist and stay reachable by the agent.
+
+## Agent handoff: Continue with Muse
+
+Messages and Email demonstrate the handoff pattern: a **Continue with Muse**
+button in the read view records a durable agent request through the app's own
+server action (`createAgentRequest`), confirms in place ("Muse is on it"), and
+fires an agent task carrying the conversation context, so your Muse picks the
+thread up in chat and discusses the draft with you. A polling backstop
+(`listAgentRequests` / `markAgentRequestHandled`) guarantees the request is
+never lost or double-posted. See the per-app READMEs for the full contract.
+
+## Using a template
+
+1. Pick the app closest to what you want and copy its folder.
+2. Read its `README.md` — each one documents the data model, the server
+   actions, and exactly where the sample seed data lives.
+3. Replace the fictional seed data with your own source: a static snapshot,
+   a scheduled refresh action, or a live connector feed.
+4. Keep the design tokens (scale, pill tiers, true-black ground) unless you
+   are deliberately re-tuning for your own device testing.
+
+## Sample data
+
+Every name, address, message, card, trip, and QR payload in this repository
+is fictional sample data, included so the templates render realistically.
+The sample QR images encode only harmless sample strings such as
+`SAMPLE-PICKUP-0000`. No real personal data, credentials, or account
+information is included anywhere in this repo.
+
+## License
+
+[MIT](LICENSE) — © 2026 jonathancruzate
+([github.com/jonathancruzate](https://github.com/jonathancruzate)).

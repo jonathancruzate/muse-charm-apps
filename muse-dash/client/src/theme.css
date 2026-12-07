@@ -1,0 +1,64 @@
+/* Muse Dash (Charm App) theme.
+   Native Charm app per the Create Charm Apps skill: the page ground is
+   true black #000000 in every scheme (the Charm is OLED; only rows, cards,
+   and pills carry fills), main rows are slate blue #2c3a52, action pills
+   are true-neutral white, Close pills are medium grey, icons neutral, and
+   no pink or lavender tints anywhere. */
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 40px;
+  --text-5xl: 48px;
+  --text-5xl--line-height: 52px;
+}
+
+:root {
+  color-scheme: dark;
+  --bg: #000000;
+  --surface: #2c3a52;
+  --text: #f2f4f8;
+  --dim: #9aa0a8;
+  --border: #2c3a52;
+  --accent: #f5f6fa;
+  --radius: 28px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+/* The widget surface is painted black too: the Charm is OLED and the
+   glance must sit on the same ground as the app. */
+html[data-hatch-view="widget"] {
+  --bg: #000000;
+  background: #000000;
+}
+html[data-hatch-view="widget"] body {
+  background: #000000;
+}
+
+/* Tap feedback: a quick fade, no size or layout change (Charm skill). */
+.charm-tap {
+  transition: opacity 300ms ease, filter 300ms ease;
+}
+.charm-tap:active {
+  opacity: 0.85;
+  filter: brightness(0.97);
+}

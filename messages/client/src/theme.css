@@ -1,0 +1,82 @@
+/* Messages (Charm App) theme: dark-first on true black, per the
+   Charm design system. Main list rows are slate blue (#2c3a52,
+   the Email (Charm App) row treatment) with light near-white
+   text; pale neutral near-white action pills (See all
+   conversations, Continue with Muse, the native Allow shade,
+   dark neutral label), and a medium neutral grey dismiss pill
+   for Close (#6e6e6e, the native Deny grey, same token Maps
+   (Charm App) ships) with a light neutral label. No pink,
+   magenta, or lavender tints anywhere in the palette: the
+   needs-reply dot uses the neutral near-white accent. System
+   font throughout (no display font). */
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 40px;
+  --text-5xl: 48px;
+  --text-5xl--line-height: 52px;
+}
+
+:root {
+  color-scheme: dark;
+  --bg: #000000;
+  --surface: #2c3a52;
+  --surface-dim: #171f2e;
+  --text: #f5f6fa;
+  --dim: #a7b2c6;
+  --border: #2c3a52;
+  --accent: #f5f6fa;
+  --primary: #f2eee6;
+  --primary-text: #17171c;
+  --dismiss: #6e6e6e;
+  --dismiss-text: #f5f6fa;
+  --radius: 26px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface-dim);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+@layer base {
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family:
+      system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+      sans-serif;
+  }
+
+  button,
+  [role="button"],
+  select,
+  summary,
+  input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2rem;
+  }
+}
+
+/* Tap feedback: fade only, no size or layout change (~300ms). */
+.pressable {
+  transition: opacity 300ms ease, filter 300ms ease;
+}
+.pressable:active {
+  opacity: 0.85;
+  filter: brightness(0.97);
+}

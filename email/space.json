@@ -1,0 +1,14 @@
+{
+  "description": "An email app for the Muse Charm showing unread email at a glance, from the Email space.",
+  "entry": "client/dist/index.html",
+  "managedCronJobs": ["email-charm-app-daily-refresh"],
+  "name": "Email (Charm App)",
+  "platformVersion": 31,
+  "runtime": "typescript",
+  "slug": "email-charm-app",
+  "targets": [
+    "mobile",
+    "desktop",
+    "widget"
+  ]
+}

@@ -1,0 +1,40 @@
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+/* Mail (Charm App) is a native Charm glance app: the page ground is OLED
+   true black in every scheme (governing skill: local-charm-design). Only
+   rows, cards, and pills carry fills. */
+:root {
+  color-scheme: dark;
+  --bg: #000000;
+  --surface: #2c3a52;
+  --text: #f2f5fa;
+  --dim: #a7b0c0;
+  --border: #2c3a52;
+  --accent: #f5f6fa;
+  --radius: 28px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+html,
+body {
+  background: #000000;
+}
+
+/* Charm tap feedback: fade only, no size or layout change (~300ms). */
+@layer base {
+  button,
+  [role="button"] {
+    transition: opacity 300ms ease, filter 300ms ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:active,
+  [role="button"]:active {
+    opacity: 0.85;
+    filter: brightness(0.97);
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "description": "A glanceable Charm view of your Muse agent's work dashboard: what needs you, and what your agent is working on, watching, and waiting on.",
+  "entry": "client/dist/index.html",
+  "managedCronJobs": [],
+  "name": "Muse Dash (Charm App)",
+  "platformVersion": 31,
+  "runtime": "typescript",
+  "slug": "muse-dash-charm-app",
+  "targets": [
+    "mobile",
+    "desktop",
+    "widget"
+  ]
+}

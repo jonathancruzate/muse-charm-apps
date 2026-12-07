@@ -1,0 +1,118 @@
+/* Maps (Charm App) theme, per the Charm design system:
+   OLED true black page background (#000000) in every scheme, per
+   the Charm design skill's OLED rule (2026-12-07): the page ground
+   is always true black; only rows, cards, and pills carry fills.
+   Main list rows (trip rows, step rows) are slate blue #2c3a52 with
+   light near-white text (the Email (Charm App) row treatment);
+   cards keep their dark neutral fill (#1c1c1c) on the black ground;
+   action pills stay white (pale near-white, dark neutral label),
+   Close/dismiss pills stay medium neutral grey. No pink, magenta,
+   or lavender tints anywhere: every pale/grey token is a true
+   neutral (equal-channel greys, no hue tint). */
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 40px;
+  --text-5xl: 48px;
+  --text-5xl--line-height: 52px;
+}
+
+:root {
+  /* OLED: the Charm is an OLED screen, so the app is dark-only and
+     the page ground is true black in BOTH schemes. The light-scheme
+     block below intentionally repeats the same tokens: flipping the
+     OS to light must never bring back a grey or white page ground. */
+  color-scheme: dark;
+  --bg: #000000;
+  --surface: #1c1c1c;
+  --pill: #1c1c1c;
+  --text: #f2f2f2;
+  --dim: #a3a3a3;
+  --border: #2e2e2e;
+  --accent: #2dd4bf;
+  --primary: #f5f5f5;
+  --primary-text: #141519;
+  --dismiss: #6e6e6e;
+  --dismiss-text: #f5f5f5;
+  --row: #2c3a52;
+  --row-alt: #3d4f6d;
+  --row-text: #f5f5f5;
+  --row-dim: #a7b2c6;
+  --radius: 28px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--pill);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #000000;
+    --surface: #1c1c1c;
+    --pill: #1c1c1c;
+    --text: #f2f2f2;
+    --dim: #a3a3a3;
+    --border: #2e2e2e;
+    --accent: #2dd4bf;
+    --primary: #f5f5f5;
+    --primary-text: #141519;
+    --dismiss: #6e6e6e;
+    --dismiss-text: #f5f5f5;
+    --row: #2c3a52;
+    --row-alt: #3d4f6d;
+    --row-text: #f5f5f5;
+    --row-dim: #a7b2c6;
+  }
+}
+
+@layer base {
+  html, body {
+    background: #000000;
+  }
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2rem;
+  }
+  button {
+    transition: opacity 300ms ease, filter 300ms ease;
+  }
+  button:active {
+    opacity: 0.85;
+    filter: brightness(0.97);
+  }
+}
+
+@keyframes gps-pulse {
+  0% { transform: scale(1); opacity: 0.7; }
+  100% { transform: scale(2.6); opacity: 0; }
+}
+.gps-dot {
+  position: relative;
+}
+.gps-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: var(--accent);
+  animation: gps-pulse 1.8s ease-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .gps-dot::after { animation: none; }
+}

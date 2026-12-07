@@ -1,0 +1,14 @@
+{
+  "description": "A Charm glance app for physical mail and packages: waiting package pickups with scannable QR codes, in-transit packages, and daily mail, with the ability to mark packages as picked up.",
+  "entry": "client/dist/index.html",
+  "managedCronJobs": [],
+  "name": "Mail (Charm App)",
+  "platformVersion": 31,
+  "runtime": "typescript",
+  "slug": "mail-charm-app",
+  "targets": [
+    "mobile",
+    "desktop",
+    "widget"
+  ]
+}

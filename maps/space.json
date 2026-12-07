@@ -1,0 +1,14 @@
+{
+  "description": "A navigation app for the Muse Charm showing a live map with live GPS position, routes and step-by-step transit and walking directions.",
+  "entry": "client/dist/index.html",
+  "managedCronJobs": ["maps-charm-app-daily-sync"],
+  "name": "Maps (Charm App)",
+  "platformVersion": 31,
+  "runtime": "typescript",
+  "slug": "maps-charm-app",
+  "targets": [
+    "mobile",
+    "desktop",
+    "widget"
+  ]
+}

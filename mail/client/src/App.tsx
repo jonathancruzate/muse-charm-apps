@@ -1,0 +1,760 @@
+// Mail (Charm App): a native Charm glance app for physical mail.
+//
+// Glance: hero count of waiting packages, the two newest pickups as slate
+// pill rows, a one-tap Pickup QR row, and a white View all pill. Pickup
+// detail sheet: large QR on a pure-white tile, PIN, a white "Mark picked
+// up" pill, and a grey Close pill. Picked-up pickups move to a dimmed
+// Picked up section with an undo. Full list (View all): every waiting
+// pickup, in-transit packages, mail days, open returns, picked up.
+//
+// Design: local-charm-design skill. Page ground true black #000000, main
+// rows slate blue #2c3a52, action pills white, Close grey, neutral icons,
+// 48px top inset, nothing below 18px text, primary pills 96px.
+
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+Check,
+ChevronRight,
+Mail as MailIcon,
+Package,
+PackageCheck,
+QrCode,
+RotateCcw,
+Truck,
+Undo2,
+X,
+} from "lucide-react";
+import { api, type ApiResponse } from "./api";
+
+import qrSample from "./assets/qr-sample.png";
+
+// Every sample pickup points at the one bundled sample QR image, which
+// encodes only the harmless text "SAMPLE-PICKUP-0000". In a private
+// deployment, add one PNG per real pickup here and key it by the file
+// name stored in that pickup's qr_asset column.
+const QR_BY_ASSET: Record<string, string> = {
+  "qr-sample.png": qrSample,
+};
+
+type State = ApiResponse<typeof api, "getState">;
+type Pickup = State["waiting"][number];
+
+const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone; // viewer-local timezone; pin a zone here if you prefer
+
+function fmtDayTime(iso: string): string {
+  return new Date(iso).toLocaleString("en-US", {
+    timeZone: TZ,
+    weekday: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function fmtDay(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-US", {
+    timeZone: TZ,
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+function fmtMailDay(date: string): string {
+  return new Date(`${date}T12:00:00`).toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+function pickupTitle(p: Pickup): string {
+  return p.contents ?? "Package";
+}
+
+const rowStyle: React.CSSProperties = {
+  background: "#2c3a52",
+  color: "#f2f5fa",
+  borderRadius: 28,
+  width: "100%",
+  textAlign: "left",
+  border: "none",
+  cursor: "pointer",
+  display: "flex",
+  alignItems: "center",
+  gap: 14,
+  padding: "16px 20px",
+  minHeight: 88,
+};
+
+const clamp2: React.CSSProperties = {
+  display: "-webkit-box",
+  WebkitLineClamp: 2,
+  WebkitBoxOrient: "vertical",
+  overflow: "hidden",
+};
+
+function PickupRow({
+  pickup,
+  onOpen,
+}: {
+  pickup: Pickup;
+  onOpen: (p: Pickup) => void;
+}) {
+  return (
+    <button
+      type="button"
+      style={rowStyle}
+      onClick={() => onOpen(pickup)}
+      aria-label={`Pickup details, ${pickupTitle(pickup)}, PIN ${pickup.pin}`}
+    >
+      <Package size={34} color="#f2f5fa" style={{ flexShrink: 0 }} />
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span
+          style={{
+            ...clamp2,
+            fontSize: 24,
+            fontWeight: 600,
+            lineHeight: 1.3,
+          }}
+        >
+          {pickupTitle(pickup)}
+        </span>
+        <span
+          style={{
+            display: "block",
+            fontSize: 20,
+            color: "#c3ccd9",
+            lineHeight: 1.35,
+          }}
+        >
+          {pickup.packageCount} pkg · {pickup.locations} ·{" "}
+          {fmtDay(pickup.deliveredAt)}
+        </span>
+      </span>
+      <ChevronRight size={30} color="#c3ccd9" style={{ flexShrink: 0 }} />
+    </button>
+  );
+}
+
+function SectionName({ children }: { children: React.ReactNode }) {
+  return (
+    <h2
+      style={{
+        fontSize: 30,
+        fontWeight: 700,
+        color: "#f2f5fa",
+        margin: "26px 4px 12px",
+      }}
+    >
+      {children}
+    </h2>
+  );
+}
+
+export function App() {
+  const queryClient = useQueryClient();
+  const state = useQuery({
+    queryKey: ["mail-state"],
+    queryFn: () => api.getState({}),
+  });
+  const [view, setView] = useState<"glance" | "all">("glance");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [qrPickupId, setQrPickupId] = useState<string | null>(null);
+
+  const invalidate = () =>
+    queryClient.invalidateQueries({ queryKey: ["mail-state"] });
+
+  const markPickedUp = useMutation({
+    mutationFn: async (pickupId: string) => await api.markPickedUp({ pickupId }),
+    onSuccess: invalidate,
+    onError: () => {},
+  });
+  const markNotPickedUp = useMutation({
+    mutationFn: async (pickupId: string) =>
+      await api.markNotPickedUp({ pickupId }),
+    onSuccess: invalidate,
+    onError: () => {},
+  });
+
+  const data = state.data;
+  const allPickups = data ? [...data.waiting, ...data.pickedUp] : [];
+  const selected = allPickups.find((p) => p.id === selectedId) ?? null;
+  const qrPickup = allPickups.find((p) => p.id === qrPickupId) ?? null;
+  const newest = data?.waiting[0] ?? null;
+
+  return (
+    <div
+      style={{
+        background: "#000000",
+        color: "#f2f5fa",
+        minHeight: "100vh",
+        fontFamily: "system-ui, -apple-system, sans-serif",
+      }}
+    >
+      <main
+        style={{
+          padding: "48px 16px 40px",
+          maxWidth: 560,
+          margin: "0 auto",
+        }}
+      >
+        {state.isPending && (
+          <p style={{ fontSize: 24, color: "#a7b0c0", padding: "24px 4px" }}>
+            Loading…
+          </p>
+        )}
+        {state.error && (
+          <div style={{ padding: "24px 4px" }}>
+            <p style={{ fontSize: 24, marginBottom: 16 }}>
+              Mail could not load.
+            </p>
+            <button
+              type="button"
+              onClick={() => state.refetch()}
+              style={{
+                background: "#f5f6fa",
+                color: "#14181f",
+                border: "none",
+                borderRadius: 999,
+                minHeight: 96,
+                width: "100%",
+                fontSize: 31,
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              Try again
+            </button>
+          </div>
+        )}
+
+        {data && view === "glance" && (
+          <>
+            <div style={{ textAlign: "center", padding: "8px 0 4px" }}>
+              <div
+                style={{ fontSize: 104, fontWeight: 700, lineHeight: 1 }}
+                aria-label={`${data.waitingPackages} packages waiting`}
+              >
+                {data.waitingPackages}
+              </div>
+              <div style={{ fontSize: 27, color: "#c3ccd9", marginTop: 6 }}>
+                {data.waitingPackages === 1
+                  ? "package waiting"
+                  : "packages waiting"}
+              </div>
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: 12,
+                marginTop: 22,
+              }}
+            >
+              {data.waiting.slice(0, 2).map((p) => (
+                <PickupRow
+                  key={p.id}
+                  pickup={p}
+                  onOpen={(pickup) => setSelectedId(pickup.id)}
+                />
+              ))}
+              {newest && (
+                <button
+                  type="button"
+                  style={rowStyle}
+                  onClick={() => setQrPickupId(newest.id)}
+                  aria-label="Show pickup QR code"
+                >
+                  <QrCode size={34} color="#f2f5fa" style={{ flexShrink: 0 }} />
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <span
+                      style={{
+                        display: "block",
+                        fontSize: 24,
+                        fontWeight: 600,
+                        lineHeight: 1.3,
+                      }}
+                    >
+                      Pickup QR
+                    </span>
+                    <span
+                      style={{
+                        display: "block",
+                        fontSize: 20,
+                        color: "#c3ccd9",
+                        lineHeight: 1.35,
+                      }}
+                    >
+                      PIN {newest.pin} · {fmtDay(newest.deliveredAt)}
+                    </span>
+                  </span>
+                  <ChevronRight
+                    size={30}
+                    color="#c3ccd9"
+                    style={{ flexShrink: 0 }}
+                  />
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setView("all")}
+              style={{
+                background: "#f5f6fa",
+                color: "#14181f",
+                border: "none",
+                borderRadius: 999,
+                minHeight: 96,
+                width: "100%",
+                fontSize: 31,
+                fontWeight: 600,
+                cursor: "pointer",
+                marginTop: 26,
+              }}
+            >
+              View all
+            </button>
+
+            {data.pickedUp.length > 0 && (
+              <>
+                <SectionName>Picked up</SectionName>
+                <PickedUpList
+                  pickups={data.pickedUp}
+                  onOpen={(p) => setSelectedId(p.id)}
+                />
+              </>
+            )}
+          </>
+        )}
+
+        {data && view === "all" && (
+          <>
+            <SectionName>Waiting</SectionName>
+            {data.waiting.length === 0 && (
+              <p style={{ fontSize: 22, color: "#a7b0c0", padding: "0 4px" }}>
+                Nothing waiting.
+              </p>
+            )}
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {data.waiting.map((p) => (
+                <PickupRow
+                  key={p.id}
+                  pickup={p}
+                  onOpen={(pickup) => setSelectedId(pickup.id)}
+                />
+              ))}
+            </div>
+
+            <SectionName>On the way</SectionName>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {data.transit.map((t) => (
+                <div key={t.id} style={{ ...rowStyle, cursor: "default" }}>
+                  <Truck size={34} color="#f2f5fa" style={{ flexShrink: 0 }} />
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <span
+                      style={{
+                        ...clamp2,
+                        fontSize: 24,
+                        fontWeight: 600,
+                        lineHeight: 1.3,
+                      }}
+                    >
+                      {t.description ?? t.carrier}
+                    </span>
+                    <span
+                      style={{
+                        display: "block",
+                        fontSize: 20,
+                        color: "#c3ccd9",
+                        lineHeight: 1.35,
+                      }}
+                    >
+                      {t.carrier}
+                      {t.estimatedDelivery
+                        ? ` · Due ${t.estimatedDelivery}`
+                        : t.statusText
+                          ? ` · ${t.statusText}`
+                          : ""}
+                    </span>
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <SectionName>Mail</SectionName>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {data.mailDays.map((d) => (
+                <div key={d.id} style={{ ...rowStyle, cursor: "default" }}>
+                  <MailIcon
+                    size={34}
+                    color="#f2f5fa"
+                    style={{ flexShrink: 0 }}
+                  />
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <span
+                      style={{
+                        display: "block",
+                        fontSize: 24,
+                        fontWeight: 600,
+                        lineHeight: 1.3,
+                      }}
+                    >
+                      {fmtMailDay(d.digestDate)}
+                    </span>
+                    <span
+                      style={{
+                        display: "block",
+                        fontSize: 20,
+                        color: "#c3ccd9",
+                        lineHeight: 1.35,
+                      }}
+                    >
+                      {d.mailpieceCount} mail · {d.packageCount} pkg
+                      {d.senders ? ` · ${d.senders}` : ""}
+                    </span>
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <SectionName>Returns</SectionName>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {data.returns.map((r) => (
+                <div key={r.id} style={{ ...rowStyle, cursor: "default" }}>
+                  <RotateCcw
+                    size={34}
+                    color="#f2f5fa"
+                    style={{ flexShrink: 0 }}
+                  />
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <span
+                      style={{
+                        ...clamp2,
+                        fontSize: 24,
+                        fontWeight: 600,
+                        lineHeight: 1.3,
+                      }}
+                    >
+                      {r.merchant}: {r.item}
+                    </span>
+                    <span
+                      style={{
+                        display: "block",
+                        fontSize: 20,
+                        color: "#c3ccd9",
+                        lineHeight: 1.35,
+                      }}
+                    >
+                      {r.status === "on_hold" ? "On hold" : "To return"}
+                      {r.refund ? ` · ${r.refund}` : ""}
+                      {r.deadline ? ` · By ${r.deadline}` : ""}
+                    </span>
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            {data.pickedUp.length > 0 && (
+              <>
+                <SectionName>Picked up</SectionName>
+                <PickedUpList
+                  pickups={data.pickedUp}
+                  onOpen={(p) => setSelectedId(p.id)}
+                />
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setView("glance")}
+              aria-label="Close full list"
+              style={{
+                background: "#6e6e73",
+                color: "#f5f6fa",
+                border: "none",
+                borderRadius: 999,
+                minHeight: 96,
+                width: "100%",
+                fontSize: 31,
+                fontWeight: 600,
+                cursor: "pointer",
+                marginTop: 26,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 12,
+              }}
+            >
+              <X size={32} color="#f5f6fa" />
+              Close
+            </button>
+          </>
+        )}
+      </main>
+
+      {selected && (
+        <PickupSheet
+          pickup={selected}
+          onClose={() => setSelectedId(null)}
+          onShowQr={() => setQrPickupId(selected.id)}
+          onMarkPickedUp={() => markPickedUp.mutate(selected.id)}
+          onUndo={() => markNotPickedUp.mutate(selected.id)}
+          marking={markPickedUp.isPending || markNotPickedUp.isPending}
+        />
+      )}
+
+      {qrPickup && (
+        <div
+          role="button"
+          aria-label="Close QR code"
+          onClick={() => setQrPickupId(null)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "#ffffff",
+            zIndex: 60,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            cursor: "pointer",
+          }}
+        >
+          <img
+            src={QR_BY_ASSET[qrPickup.qrAsset]}
+            alt={`Pickup QR code, PIN ${qrPickup.pin}`}
+            style={{ width: "94%", maxWidth: 600, display: "block" }}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PickedUpList({
+  pickups,
+  onOpen,
+}: {
+  pickups: Pickup[];
+  onOpen: (p: Pickup) => void;
+}) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      {pickups.map((p) => (
+        <button
+          key={p.id}
+          type="button"
+          style={{ ...rowStyle, opacity: 0.55 }}
+          onClick={() => onOpen(p)}
+          aria-label={`Picked up, ${pickupTitle(p)}, tap for options`}
+        >
+          <PackageCheck size={34} color="#f2f5fa" style={{ flexShrink: 0 }} />
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <span
+              style={{
+                ...clamp2,
+                fontSize: 24,
+                fontWeight: 600,
+                lineHeight: 1.3,
+              }}
+            >
+              {pickupTitle(p)}
+            </span>
+            <span
+              style={{
+                display: "block",
+                fontSize: 20,
+                color: "#c3ccd9",
+                lineHeight: 1.35,
+              }}
+            >
+              {p.pickedUpAt ? fmtDayTime(p.pickedUpAt) : ""}
+            </span>
+          </span>
+          <ChevronRight size={30} color="#c3ccd9" style={{ flexShrink: 0 }} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function PickupSheet({
+  pickup,
+  onClose,
+  onShowQr,
+  onMarkPickedUp,
+  onUndo,
+  marking,
+}: {
+  pickup: Pickup;
+  onClose: () => void;
+  onShowQr: () => void;
+  onMarkPickedUp: () => void;
+  onUndo: () => void;
+  marking: boolean;
+}) {
+  const isPickedUp = pickup.pickedUpAt != null;
+  return (
+    <div
+      style={{
+        position: "fixed",
+        inset: 0,
+        background: "#000000",
+        zIndex: 50,
+        overflowY: "auto",
+      }}
+      role="dialog"
+      aria-label={`Pickup details, ${pickupTitle(pickup)}`}
+    >
+      <div
+        style={{
+          padding: "48px 22px 40px",
+          maxWidth: 560,
+          margin: "0 auto",
+        }}
+      >
+        <h2
+          style={{
+            ...clamp2,
+            fontSize: 30,
+            fontWeight: 700,
+            lineHeight: 1.3,
+            margin: "0 0 6px",
+          }}
+        >
+          {pickupTitle(pickup)}
+        </h2>
+        <p style={{ fontSize: 22, color: "#c3ccd9", margin: "0 0 20px" }}>
+          {pickup.packageCount}{" "}
+          {pickup.packageCount === 1 ? "package" : "packages"} ·{" "}
+          {pickup.locations} · {fmtDay(pickup.deliveredAt)}
+          {pickup.contentsRef ? (
+            <>
+              <br />
+              {pickup.contentsRef}
+            </>
+          ) : null}
+          {isPickedUp && pickup.pickedUpAt ? (
+            <>
+              <br />
+              Picked up {fmtDayTime(pickup.pickedUpAt)}
+            </>
+          ) : null}
+        </p>
+
+        <button
+          type="button"
+          onClick={onShowQr}
+          aria-label="Open QR code full screen"
+          style={{
+            background: "#ffffff",
+            border: "none",
+            borderRadius: 28,
+            padding: 18,
+            width: "100%",
+            cursor: "pointer",
+            display: "block",
+          }}
+        >
+          <img
+            src={QR_BY_ASSET[pickup.qrAsset]}
+            alt={`Pickup QR code, PIN ${pickup.pin}`}
+            style={{ width: "100%", display: "block" }}
+          />
+        </button>
+
+        <div
+          style={{
+            textAlign: "center",
+            fontSize: 44,
+            fontWeight: 700,
+            letterSpacing: 6,
+            margin: "22px 0 26px",
+          }}
+          aria-label={`PIN ${pickup.pin}`}
+        >
+          {pickup.pin}
+        </div>
+
+        {isPickedUp ? (
+          <button
+            type="button"
+            onClick={onUndo}
+            disabled={marking}
+            style={{
+              background: "#f5f6fa",
+              color: "#14181f",
+              border: "none",
+              borderRadius: 999,
+              minHeight: 96,
+              width: "100%",
+              fontSize: 31,
+              fontWeight: 600,
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 12,
+              opacity: marking ? 0.6 : 1,
+            }}
+          >
+            <Undo2 size={32} color="#14181f" />
+            {marking ? "Saving…" : "Not picked up"}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onMarkPickedUp}
+            disabled={marking}
+            style={{
+              background: "#f5f6fa",
+              color: "#14181f",
+              border: "none",
+              borderRadius: 999,
+              minHeight: 96,
+              width: "100%",
+              fontSize: 31,
+              fontWeight: 600,
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 12,
+              opacity: marking ? 0.6 : 1,
+            }}
+          >
+            <Check size={32} color="#14181f" />
+            {marking ? "Saving…" : "Mark picked up"}
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close pickup details"
+          style={{
+            background: "#6e6e73",
+            color: "#f5f6fa",
+            border: "none",
+            borderRadius: 999,
+            minHeight: 96,
+            width: "100%",
+            fontSize: 31,
+            fontWeight: 600,
+            cursor: "pointer",
+            marginTop: 16,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 12,
+          }}
+        >
+          <X size={32} color="#f5f6fa" />
+          Close
+        </button>
+      </div>
+    </div>
+  );
+}

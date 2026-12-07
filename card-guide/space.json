@@ -1,0 +1,14 @@
+{
+  "description": "A Charm glance app answering which rewards card to use: category and merchant card routings, quarterly caps, wallet cards, and partner upside, Seeded with fictional sample data you can replace with your own cards.",
+  "entry": "client/dist/index.html",
+  "managedCronJobs": [],
+  "name": "Card Guide (Charm App)",
+  "platformVersion": 31,
+  "runtime": "typescript",
+  "slug": "card-guide-charm-app",
+  "targets": [
+    "mobile",
+    "desktop",
+    "widget"
+  ]
+}

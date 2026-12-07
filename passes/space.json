@@ -1,0 +1,14 @@
+{
+  "description": "A passes wallet for the Muse Charm holding passes like movie ticket QR codes, each openable full screen for scanning.",
+  "entry": "client/dist/index.html",
+  "managedCronJobs": [],
+  "name": "Passes (Charm App)",
+  "platformVersion": 31,
+  "runtime": "typescript",
+  "slug": "passes-charm-app",
+  "targets": [
+    "mobile",
+    "desktop",
+    "widget"
+  ]
+}

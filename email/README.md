@@ -1,0 +1,162 @@
+# Email (Charm App) — Muse Charm template
+
+A unified, cross-mailbox inbox built for the Muse Charm: Gmail and Outlook
+threads in **one list**, threaded and merged across mailboxes, with a
+glance view, a full list, a large-type read view, and a **Continue with
+Muse** agent handoff.
+
+This is a scrubbed open-source template. **All sample data is fictional**
+(see `server/src/sample-data.ts`): invented senders such as "Sample
+Airlines", "Harbor Bank", and "Maya Chen \<maya@example.com\>", invented
+subjects, and a sample verification code of `000000` that unlocks nothing.
+No real email, real address, or real account data is included.
+
+## Views
+
+- **Glance** — a hero unread numeral (the mailboxes' own reported totals),
+  the top two threads of the unified list, and a "View all" pill.
+- **List** — one row per thread, newest first: sender, subject, preview of
+  the latest message, a message-count pill for multi-message threads, a
+  Gmail/Outlook badge, and a per-mailbox unread totals line. A Refresh
+  button re-runs the refresh pipeline.
+- **Read** — the thread's messages, latest first, each with sender,
+  subject, and excerpt, plus any staged draft. The **Continue with Muse**
+  button hands the thread to the agent (below).
+- **Widget** (`client/src/Widget.tsx`) — the unread count and, at larger
+  sizes, the newest thread's sender and subject.
+
+## Data model
+
+Drizzle / SQLite, migrations in `drizzle/`, schema in
+`server/src/schema.ts`:
+
+- `email_threads` — one row per per-mailbox conversation, deduped by
+  `mailbox + externalThreadId` (`dedupe_key`). Holds the newest message's
+  sender/subject/preview/body excerpt, `last_at`, unread and attachment
+  flags, an optional staged draft (`draft_text` / `draft_label`), and a
+  source `message_count`.
+- `email_messages` — one row per individual message inside a thread, so
+  the read view can show the whole conversation, not just the newest
+  message.
+- `meta` — key/value stamps: `last_refresh_at`, the source-reported
+  unread totals (`gmail_unread_total`, `outlook_unread_total`,
+  `outlook_unread_is_floor`), and the last refresh-issue stamp.
+- `agent_requests` — the Continue with Muse outbox: one row per tap,
+  carrying a snapshot of the thread (sender, address, subject, mailbox,
+  excerpt, any draft) and a `handled` flag.
+
+## Threading
+
+Threading happens at read time in `getInbox` (`server/src/actions.ts`):
+
+1. Messages sharing a mailbox + external thread id form a conversation.
+2. Conversations in Gmail and Outlook with the **same normalized subject**
+   (leading `Re:` / `Fwd:` / `Fw:` stripped, case-insensitive) **and at
+   least one shared participant email** merge into a single cross-mailbox
+   thread row (union-find over the per-mailbox groups).
+3. The merged row's preview, sender, and timestamp come from its latest
+   message; `messageCount` is the largest stored/source count; a row is
+   unread if any of its messages is unread.
+
+The sample data demonstrates both cases: "Quarterly report draft" spans
+Gmail and Outlook and merges into one row, and "Lunch on Thursday?" holds
+two messages in one Gmail thread.
+
+## Server actions
+
+All actions are defined in `server/src/actions.ts`:
+
+- `getInbox` — returns the unified, merged thread list (newest first),
+  the per-mailbox unread totals, and the last refresh stamp.
+- `refreshEmail` — spawns a background agent task (the refresh pipeline,
+  below) with dedupe key `email-charm-refresh`.
+- `saveRefresh` — the ingest endpoint the refresh task calls exactly
+  once. Accepts one payload item **per message**, dedupes threads by
+  mailbox + thread id and messages by message id, rolls each thread row
+  forward to its newest message, preserves staged drafts on existing
+  threads, and stores the reported unread totals.
+- `recordRefreshIssue` — records that a refresh could not complete,
+  without stamping a fresh check time.
+- `createAgentRequest` — the Continue with Muse handoff (below).
+- `listAgentRequests` / `markAgentRequestHandled` — the handoff outbox
+  read and close actions, used by the watcher backstop.
+
+## Refresh pipeline
+
+`refreshEmail` spawns an agent task whose prompt (the `REFRESH_TASK`
+constant in `server/src/actions.ts`) instructs the agent to:
+
+1. Read unread + recent (14-day) inbox mail from **your Gmail connector**
+   and **your Outlook connector** — in the original deployment these are
+   connector CLIs; adapt the prompt to whatever mail connectors you have
+   connected.
+2. Parse each message into the `saveRefresh` shape (sender name/email,
+   subject, preview, body excerpt for unread threads, UTC timestamp,
+   thread/message ids, unread and attachment flags).
+3. Include **all** mail, including verification-code and one-time-passcode
+   emails, exactly as received.
+4. Call `saveRefresh` once with every message plus the mailboxes'
+   reported unread totals — or, if one mailbox rate-limits, save the
+   other mailbox's mail; only if both fail, call `recordRefreshIssue`.
+
+A daily managed cron (`email-charm-app-daily-refresh`, see `space.json`)
+keeps the store current, and the client kicks off a refresh on first open
+when the store is empty.
+
+## Continue with Muse handoff
+
+Tapping **Continue with Muse** in the read view calls
+`createAgentRequest`, which:
+
+1. **Inserts first** — durably records the handoff (thread snapshot +
+   any existing draft) in `agent_requests` and returns its id.
+2. **Fires instantly** — spawns an agent task carrying the request id and
+   the full snapshot, instructing the agent to open a draft discussion
+   with the user in their main chat right away (presenting the draft for
+   review, or proposing a reply direction when there is none) and then
+   call `markAgentRequestHandled` for that id. The agent never sends
+   email itself.
+3. **Falls back safely** — if the spawn fails, the row stays unhandled
+   and a watcher polling `listAgentRequests` picks it up. The `handled`
+   flag is the single dedupe mechanism, so the instant path and the
+   watcher can never double-post.
+
+On success the button confirms in place ("Muse's on it").
+
+## Sample data
+
+`server/src/sample-data.ts` exports `SAMPLE_REFRESH_PAYLOAD`: 10 sample
+threads (12 messages) in the exact `saveRefresh` shape, with sample
+unread totals (Gmail 6, Outlook 4). It includes a cross-mailbox thread,
+a two-message single-mailbox thread, and a sample verification-code
+email with the fake code `000000`, clearly labeled as sample. To try the
+app without connecting mail, pass this payload to `saveRefresh` once.
+
+## Adapting it
+
+- **Connect your own mail sources** — point the `REFRESH_TASK` prompt at
+  your Gmail and Outlook connectors (or any two mail sources that can
+  produce the `saveRefresh` fields), and make sure the spawned agent can
+  reach them.
+- **Change the handoff target** — `createAgentRequest`'s spawned task
+  opens the discussion in the user's main chat; adjust the task text to
+  route it wherever your agent setup expects handoffs.
+- **Time labels** — timestamps are stored in UTC and formatted in the
+  viewer's local timezone at read time.
+- **Platform pieces** — this is a Muse TypeScript space: the client is
+  React + TanStack Query (`client/`), the server is typed actions over
+  Drizzle/SQLite (`server/`), and `@hatch/space-sdk` (see `package.json`)
+  is provided by the Muse spaces runtime.
+
+## Layout
+
+```
+client/            React client (App, Widget, typed action client)
+client/src/App.tsx       glance / list / read views
+client/src/Widget.tsx    unread-count widget
+server/src/actions.ts    getInbox, refresh, ingest, handoff actions
+server/src/schema.ts     Drizzle schema
+server/src/sample-data.ts  fictional demo payload (saveRefresh shape)
+drizzle/           SQL migrations
+space.json         space manifest (name, slug, targets, managed cron)
+```
