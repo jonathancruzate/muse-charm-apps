@@ -78,6 +78,18 @@ The sample QR images encode only harmless sample strings such as
 `SAMPLE-PICKUP-0000`. No real personal data, credentials, or account
 information is included anywhere in this repo.
 
+## Credits and further reading
+
+The Charm geometry in these templates (safe zones, the camera
+teardrop, the corner math, sensor behaviour) stands on the
+measured device guide by **jdtimothy**:
+[muse-charm-apps-demo](https://github.com/jdtimothy/muse-charm-apps-demo)
+— full-screen Charm app design guide, safe-zone diagram, and
+working examples, all measured on a real device. If you are
+building for the Charm, read it; it is the best public reference
+we know of, and our own design rules adopt it. Thank you,
+jdtimothy.
+
 ## License
 
 [MIT](LICENSE) — © 2026 jonathancruzate
