@@ -6,7 +6,7 @@
    grey #2c2c2c of the Charm's own Reset screen rows, with light
    near-white text and row icons in muted icon grey #8f9191;
    cards keep their dark neutral fill (#1c1c1c) on the black ground;
-   action pills stay white (pale near-white, dark neutral label),
+   action pills are Muse blue (#007ffd fill, white label/icon),
    Close/dismiss pills stay medium neutral grey. No pink, magenta,
    or lavender tints anywhere: every pale/grey token is a true
    neutral (equal-channel greys, no hue tint). */
@@ -51,8 +51,9 @@
   --dim: #a3a3a3;
   --border: #2e2e2e;
   --accent: #2dd4bf;
-  --primary: #f5f5f5;
-  --primary-text: #141519;
+  --on-accent: #042f2e;
+  --primary: #007ffd;
+  --primary-text: #ffffff;
   --dismiss: #6e6e6e;
   --dismiss-text: #f5f5f5;
   --row: #2c2c2c;
@@ -78,8 +79,9 @@
     --dim: #a3a3a3;
     --border: #2e2e2e;
     --accent: #2dd4bf;
-    --primary: #f5f5f5;
-    --primary-text: #141519;
+    --on-accent: #042f2e;
+    --primary: #007ffd;
+    --primary-text: #ffffff;
     --dismiss: #6e6e6e;
     --dismiss-text: #f5f5f5;
     --row: #2c2c2c;

@@ -7,8 +7,8 @@
    Neutral grey pill rows (#2c2c2c, pressed/derived #3d3d3d,
    row icons #8f9191, secondary text #b9bec6) replacing slate
    blue; two button tiers per the final pill mapping: action
-   pills are white (true neutral near-white, dark neutral
-   label/icon), Close/dismiss pills are medium neutral grey
+   pills are Muse blue (#007FFD fill, white label/icon),
+   Close/dismiss pills are medium neutral grey
    (light neutral label/icon). Icons stay neutral in both
    tiers. No pink, magenta, or lavender tints anywhere.
    System font throughout; largest headers are system semibold
@@ -50,10 +50,11 @@
      The unread dot and empty-state glyph use this neutral so
      no tinted accent fill appears anywhere in the app. */
   --accent: #f5f6fa;
-  --primary: #f2eee6;
-  --primary-text: #17171c;
-  --action: #f2eee6;
-  --action-text: #17171c;
+  --on-accent: #17171c;
+  --primary: #007ffd;
+  --primary-text: #ffffff;
+  --action: #007ffd;
+  --action-text: #ffffff;
   --dismiss: #63636b;
   --dismiss-text: #f5f6fa;
   --danger: #e0655f;

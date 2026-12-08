@@ -2,7 +2,8 @@
    Native Charm app per the Create Charm Apps skill: the page ground is
    true black #000000 in every scheme (the Charm is OLED; only rows, cards,
    and pills carry fills), main rows are neutral grey #2c2c2c, action pills
-   are true-neutral white, Close pills are medium grey, icons neutral, and
+   are Muse blue #007FFD with white label/icon, Close pills are
+   medium grey, icons neutral, and
    no pink or lavender tints anywhere.
    Device geometry (jdtimothy/muse-charm-apps-demo, measured): viewport
    480×480 CSS px, 144px squircle corner radius clipped by hardware,
@@ -44,7 +45,8 @@
   --text: #f5f6fa;
   --dim: #9aa0a8;
   --border: #2c2c2c;
-  --accent: #f5f6fa;
+  --accent: #007FFD;
+  --on-accent: #ffffff;
   --radius: 28px;
   --space-surface: var(--surface);
   --space-surface-alt: var(--surface);

@@ -578,8 +578,8 @@ function ScanView({ pass, onClose }: { pass: Pass; onClose: () => void }) {
                 height: 80,
                 padding: "0 8px",
                 borderRadius: 999,
-                background: "#f5f6fa",
-                color: "#0b0e14",
+                background: "var(--primary)",
+                color: "var(--primary-text)",
                 fontSize: 22,
                 fontWeight: 600,
               }}
@@ -602,8 +602,8 @@ function ScanView({ pass, onClose }: { pass: Pass; onClose: () => void }) {
                 height: 80,
                 padding: "0 8px",
                 borderRadius: 999,
-                background: "#f5f6fa",
-                color: "#0b0e14",
+                background: "var(--primary)",
+                color: "var(--primary-text)",
                 fontSize: 22,
                 fontWeight: 600,
               }}
@@ -633,8 +633,8 @@ function ScanView({ pass, onClose }: { pass: Pass; onClose: () => void }) {
               height: 80,
               padding: "0 8px",
               borderRadius: 999,
-              background: confirmingDelete ? "#b3261e" : "#f5f6fa",
-              color: confirmingDelete ? "#fff" : "#0b0e14",
+              background: confirmingDelete ? "#b3261e" : "var(--primary)",
+              color: confirmingDelete ? "#fff" : "var(--primary-text)",
               fontSize: 22,
               fontWeight: 600,
             }}

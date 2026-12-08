@@ -1,6 +1,7 @@
-// Widget: the unread count at a glance, with the newest email's
-// sender and subject when there is room. One focal point, no
-// scrolling, filled box.
+// Widget: drafts ready for review at a glance when any exist
+// (the count, with the top draft-ready email's sender and
+// subject when there is room), otherwise the unread count with
+// the newest email. One focal point, no scrolling, filled box.
 
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./api";
@@ -32,10 +33,12 @@ export function Widget() {
       ) : inbox && inbox.threads.length > 0 ? (
         <>
           <p style={{ fontSize: 44, fontWeight: 700, lineHeight: 1 }}>
-            {inbox.totals.totalUnreadLabel}
+            {inbox.totals.draftReady > 0
+              ? inbox.totals.draftReadyLabel
+              : inbox.totals.totalUnreadLabel}
           </p>
           <p style={{ marginTop: 4, fontSize: 16, color: "#b9bec6" }}>
-            unread
+            {inbox.totals.draftReady > 0 ? "ready for your review" : "unread"}
           </p>
           {large && top && (
             <>

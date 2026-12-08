@@ -161,8 +161,8 @@ function TransitSchematic({ trip }: { trip: Trip }) {
           const y = top + i * rowH;
           const isFirst = i === 0;
           const isLast = i === steps.length - 1;
-          const fill = isLast ? "#f5f5f5" : s.kind === "transit" ? "#2dd4bf" : "#3d3d3d";
-          const textFill = isLast ? "#141519" : "#f5f5f5";
+          const fill = isLast ? "#007ffd" : s.kind === "transit" ? "#2dd4bf" : "#3d3d3d";
+          const textFill = isLast ? "#ffffff" : s.kind === "transit" ? "#042f2e" : "#f5f5f5";
           return (
             <g key={i}>
               <circle cx={cx} cy={y} r="13" fill={fill} stroke="#000000" strokeWidth="2" />
@@ -270,7 +270,7 @@ function WalkSchematic({ trip }: { trip: Trip }) {
       >
         <path d={d} fill="none" stroke="#2dd4bf" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" opacity="0.95" />
         <circle cx={startPt.x} cy={startPt.y} r="10" fill="#3d3d3d" stroke="#f5f5f5" strokeWidth="2" />
-        <circle cx={endPt.x} cy={endPt.y} r="10" fill="#f5f5f5" stroke="#000000" strokeWidth="2" />
+        <circle cx={endPt.x} cy={endPt.y} r="10" fill="#007ffd" stroke="#000000" strokeWidth="2" />
         <text x={startPt.x} y={Math.max(14, startPt.y - 16)} textAnchor="middle" fontSize="12" fontWeight="700" fill="#f2f2f2">
           {truncate(trip.originLabel, 14)}
         </text>

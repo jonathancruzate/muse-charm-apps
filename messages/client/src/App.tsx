@@ -1,23 +1,27 @@
 // Messages (Charm App): a unified cross-platform conversation list
-// at Charm scale, rebuilt fullstack so the read view's "Continue
-// with Muse" button can hand a conversation to the user's agent.
+// at Charm scale, rebuilt fullstack so the read view's draft
+// handoff buttons can pass a conversation to the user's agent.
 //
 // Two views: the main view (glance hero: how many conversations
-// need a reply, the top two rows, one pale primary pill; then ONE
+// need a reply, the top two rows, one Muse blue primary pill; then ONE
 // unified list, exactly one row per contact and one per group
 // chat, newest first, channel badge and needs-reply dot per row)
-// and the read view (latest message and staged draft in large
-// type, the Continue with Muse handoff button, one Close pill).
-// Fully self-contained: the conversations are the app's own
-// build-time snapshot of the Messages space, labeled with a quiet
-// as-of line computed from the newest conversation; the only
-// server calls are the app's own agent-request actions (Continue
-// with Muse per conversation, and Ask Muse to update Messages
-// for a fresh snapshot).
+// and the read view (latest message in large type, the staged
+// draft in an editable field, and three handoff pills: Continue
+// with Muse to review the draft with the agent, Edit with Muse
+// to revise it together, and Send with Muse to have the agent
+// deliver it on the conversation's channel after the user
+// confirms the exact final text in the main chat; then one Close
+// pill). Fully self-contained: the conversations are the app's
+// own build-time snapshot of the Messages space, labeled with a
+// quiet as-of line computed from the newest conversation; the
+// only server calls are the app's own agent-request actions (the
+// draft handoffs per conversation, and Ask Muse to update
+// Messages for a fresh snapshot).
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Check, Sparkles } from "lucide-react";
+import { Check, PencilLine, SendHorizonal, Sparkles } from "lucide-react";
 import { api } from "./api";
 import type { Conversation } from "./conversations";
 import {
@@ -35,26 +39,39 @@ const SIDE_PAD = 24;
 
 type View = { kind: "main" } | { kind: "read"; name: string };
 
+type DraftMode = "review" | "edit" | "send";
+
+type HandoffVars = {
+  conversation: Conversation;
+  mode: DraftMode;
+  draftText: string;
+  draftEdited: boolean;
+};
+
 export function App() {
   const [view, setView] = useState<View>({ kind: "main" });
-  const [sentNames, setSentNames] = useState<ReadonlySet<string>>(new Set());
+  const [sentKeys, setSentKeys] = useState<ReadonlySet<string>>(new Set());
   const [sendError, setSendError] = useState<string | null>(null);
   const [updateSent, setUpdateSent] = useState(false);
   const [updateError, setUpdateError] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
 
   const sendRequest = useMutation({
-    mutationFn: async (c: Conversation) =>
+    mutationFn: async (vars: HandoffVars) =>
       await api.createAgentRequest({
-        conversationName: c.name,
-        channel: channelLabel(c),
-        latestMessage: c.what,
-        draftText: c.draft,
+        conversationName: vars.conversation.name,
+        channel: channelLabel(vars.conversation),
+        latestMessage: vars.conversation.what,
+        draftText: vars.draftText,
+        draftMode: vars.mode,
+        draftEdited: vars.draftEdited,
         createdAt: new Date().toISOString(),
       }),
-    onSuccess: (_data, c) => {
+    onSuccess: (_data, vars) => {
       setSendError(null);
-      setSentNames((prev) => new Set(prev).add(c.name));
+      setSentKeys((prev) =>
+        new Set(prev).add(`${vars.conversation.name}:${vars.mode}`),
+      );
     },
     onError: (error) => {
       setSendError(
@@ -93,14 +110,26 @@ export function App() {
   if (view.kind === "read") {
     const conversation = SORTED_CONVERSATIONS.find((c) => c.name === view.name);
     if (conversation) {
-      const sent = sentNames.has(conversation.name);
       return (
         <ReadView
+          key={conversation.name}
           conversation={conversation}
-          sent={sent}
-          sending={sendRequest.isPending}
+          sentModes={
+            new Set(
+              (["review", "edit", "send"] as DraftMode[]).filter((mode) =>
+                sentKeys.has(`${conversation.name}:${mode}`),
+              ),
+            )
+          }
+          sendingMode={
+            sendRequest.isPending
+              ? (sendRequest.variables?.mode ?? null)
+              : null
+          }
           sendError={sendError}
-          onContinue={() => sendRequest.mutate(conversation)}
+          onHandoff={(mode, draftText, draftEdited) =>
+            sendRequest.mutate({ conversation, mode, draftText, draftEdited })
+          }
           onClose={() => setView({ kind: "main" })}
         />
       );
@@ -393,19 +422,22 @@ function ConversationRow({
 
 function ReadView({
   conversation,
-  sent,
-  sending,
+  sentModes,
+  sendingMode,
   sendError,
-  onContinue,
+  onHandoff,
   onClose,
 }: {
   conversation: Conversation;
-  sent: boolean;
-  sending: boolean;
+  sentModes: ReadonlySet<DraftMode>;
+  sendingMode: DraftMode | null;
   sendError: string | null;
-  onContinue: () => void;
+  onHandoff: (mode: DraftMode, draftText: string, draftEdited: boolean) => void;
   onClose: () => void;
 }) {
+  const [draftText, setDraftText] = useState(conversation.draft);
+  const draftEdited = draftText.trim() !== conversation.draft.trim();
+  const draftBlank = draftText.trim().length === 0;
   return (
     <div
       className="min-h-screen"
@@ -508,75 +540,88 @@ function ReadView({
         >
           {conversation.draftLabel}
         </h3>
-        <div
+        <label
+          htmlFor="draft-editor"
+          style={{ fontSize: 22, color: "var(--dim)", display: "block", marginTop: 6 }}
+        >
+          Tap the draft to edit it before handing it to Muse.
+        </label>
+        <textarea
+          id="draft-editor"
+          aria-label={`Draft reply to ${conversation.name}`}
+          value={draftText}
+          onChange={(event) => setDraftText(event.target.value)}
+          rows={6}
+          maxLength={8000}
           style={{
             marginTop: 10,
-            borderRadius: 26,
-            background: "var(--surface)",
-            padding: "20px 22px",
-          }}
-        >
-          <p style={{ fontSize: 27, lineHeight: 1.4 }}>{conversation.draft}</p>
-        </div>
-
-        <button
-          type="button"
-          className="pressable"
-          aria-label={`Continue with Muse about ${conversation.name}`}
-          disabled={sent || sending}
-          onClick={onContinue}
-          style={{
-            marginTop: 34,
             width: "100%",
-            minHeight: 96,
-            borderRadius: 999,
+            boxSizing: "border-box",
+            borderRadius: 26,
             border: "none",
-            background: "var(--primary)",
-            color: "var(--primary-text)",
-            fontSize: 31,
-            fontWeight: 600,
-            cursor: sent ? "default" : "pointer",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 12,
-            opacity: sending ? 0.6 : 1,
+            background: "var(--surface)",
+            color: "var(--text)",
+            padding: "20px 22px",
+            fontSize: 27,
+            lineHeight: 1.4,
+            fontFamily: "inherit",
+            resize: "vertical",
           }}
+        />
+
+        <div
+          className="flex flex-col"
+          style={{ gap: 14, marginTop: 34 }}
         >
-          <span
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 12,
-              maxWidth: "100%",
-              padding: "0 8px",
-            }}
-          >
-            {sent ? (
-              <Check size={32} aria-hidden="true" style={{ flexShrink: 0 }} />
-            ) : (
-              <Sparkles
+          <HandoffPill
+            mode="review"
+            conversationName={conversation.name}
+            idleLabel="Continue with Muse"
+            idleMaxWidth={225}
+            icon={
+              <Sparkles size={32} aria-hidden="true" style={{ flexShrink: 0 }} />
+            }
+            sent={sentModes.has("review")}
+            sending={sendingMode === "review"}
+            anySending={sendingMode !== null}
+            disabled={draftBlank}
+            onTap={() => onHandoff("review", draftText, draftEdited)}
+          />
+          <HandoffPill
+            mode="edit"
+            conversationName={conversation.name}
+            idleLabel="Edit draft with Muse"
+            icon={
+              <PencilLine size={32} aria-hidden="true" style={{ flexShrink: 0 }} />
+            }
+            sent={sentModes.has("edit")}
+            sending={sendingMode === "edit"}
+            anySending={sendingMode !== null}
+            disabled={draftBlank}
+            onTap={() => onHandoff("edit", draftText, draftEdited)}
+          />
+          <HandoffPill
+            mode="send"
+            conversationName={conversation.name}
+            idleLabel="Send draft with Muse"
+            icon={
+              <SendHorizonal
                 size={32}
                 aria-hidden="true"
                 style={{ flexShrink: 0 }}
               />
-            )}
-            <span
-              style={{
-                textAlign: "center",
-                lineHeight: 1.15,
-                maxWidth: sending || sent ? undefined : 225,
-              }}
-            >
-              {sent
-                ? "Muse is on it"
-                : sending
-                  ? "Sending…"
-                  : "Continue with Muse"}
-            </span>
-          </span>
-        </button>
+            }
+            sent={sentModes.has("send")}
+            sending={sendingMode === "send"}
+            anySending={sendingMode !== null}
+            disabled={draftBlank}
+            onTap={() => onHandoff("send", draftText, draftEdited)}
+          />
+        </div>
+        <p style={{ marginTop: 14, fontSize: 22, lineHeight: 1.4, color: "var(--dim)" }}>
+          Send opens a confirmation in chat first. Muse sends only the
+          exact text you confirm there.
+        </p>
         {sendError ? (
           <p
             role="alert"
@@ -608,5 +653,90 @@ function ReadView({
         </button>
       </main>
     </div>
+  );
+}
+
+// One draft handoff pill: review, edit, and send share the Muse
+// blue primary pill treatment and the Sparkles-family mark (mode icon
+// idle, Check on success, "Muse is on it" once handed off).
+function HandoffPill({
+  mode,
+  conversationName,
+  idleLabel,
+  idleMaxWidth,
+  icon,
+  sent,
+  sending,
+  anySending,
+  disabled,
+  onTap,
+}: {
+  mode: DraftMode;
+  conversationName: string;
+  idleLabel: string;
+  idleMaxWidth?: number;
+  icon: ReactNode;
+  sent: boolean;
+  sending: boolean;
+  anySending: boolean;
+  disabled: boolean;
+  onTap: () => void;
+}) {
+  const ariaAction =
+    mode === "send"
+      ? `Send the draft to ${conversationName} with Muse`
+      : mode === "edit"
+        ? `Edit the draft for ${conversationName} with Muse`
+        : `Continue with Muse about ${conversationName}`;
+  return (
+    <button
+      type="button"
+      className="pressable"
+      aria-label={ariaAction}
+      disabled={sent || anySending || disabled}
+      onClick={onTap}
+      style={{
+        width: "100%",
+        minHeight: 96,
+        borderRadius: 999,
+        border: "none",
+        background: "var(--primary)",
+        color: "var(--primary-text)",
+        fontSize: 31,
+        fontWeight: 600,
+        cursor: sent ? "default" : "pointer",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 12,
+        opacity: sending ? 0.6 : disabled && !sent ? 0.5 : 1,
+      }}
+    >
+      <span
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 12,
+          maxWidth: "100%",
+          padding: "0 8px",
+        }}
+      >
+        {sent ? (
+          <Check size={32} aria-hidden="true" style={{ flexShrink: 0 }} />
+        ) : (
+          icon
+        )}
+        <span
+          style={{
+            textAlign: "center",
+            lineHeight: 1.15,
+            maxWidth: sending || sent ? undefined : idleMaxWidth,
+          }}
+        >
+          {sent ? "Muse is on it" : sending ? "Sending…" : idleLabel}
+        </span>
+      </span>
+    </button>
   );
 }

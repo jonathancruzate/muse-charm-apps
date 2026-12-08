@@ -29,6 +29,13 @@
       "when": 1796669621264,
       "tag": "0004_add_has_attachment_to_agent_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796720081967,
+      "tag": "0005_add_intent_and_draft_edit_send_to_agent_requests",
+      "breakpoints": true
     }
   ]
 }

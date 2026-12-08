@@ -5,13 +5,18 @@
 // Threads are real mailbox data: refreshEmail spawns a background agent
 // task that reads both mailboxes through their connector CLIs and
 // lands rows through saveRefresh (dedupe by mailbox + thread id).
-// createAgentRequest durably records a "discuss this email with me"
-// handoff (thread snapshot + any existing draft), then fires it
-// instantly: it spawns an agent task at tap time to open the draft
-// discussion right away and close the request with
-// markAgentRequestHandled. If the spawn fails, the unhandled row
-// remains for the watcher backstop (listAgentRequests), and the
-// handled flag is the single dedupe mechanism between the two paths.
+// createAgentRequest durably records a Continue with Muse handoff
+// (thread snapshot + current draft + intent: discuss, edit, or send),
+// then fires it instantly: it spawns an agent task at tap time to open
+// the flow in the main chat right away (edit: iterate and save back
+// via updateDraft; send: confirm the exact final text, reply through
+// the mailbox connector, then markDraftSent) and close the request
+// with markAgentRequestHandled. The same architecture covers a single
+// email and a multi-message conversation thread. If the spawn fails,
+// the unhandled row remains for the watcher backstop
+// (listAgentRequests), and the handled flag is the single dedupe
+// mechanism between the two paths. Drafts are also editable directly
+// on the Charm via updateDraft.
 
 import {
 defineAction,
@@ -50,6 +55,7 @@ const threadOut = z.object({
   hasAttachment: z.boolean(),
   draftText: z.string().nullable(),
   draftLabel: z.string().nullable(),
+  hasDraft: z.boolean(),
   messageCount: z.number(),
   messages: z.array(messageOut),
 });
@@ -65,6 +71,8 @@ const inboxResponse = z.object({
     outlookUnreadLabel: z.string(),
     outlookIsFloor: z.boolean(),
     storedUnread: z.number(),
+    draftReady: z.number(),
+    draftReadyLabel: z.string(),
   }),
   lastRefreshAt: z.string().nullable(),
 });
@@ -286,6 +294,7 @@ async function loadInbox(ctx: Ctx): Promise<InboxResponse> {
           messages.some((m) => m.hasAttachment),
         draftText: draftRow.draftText,
         draftLabel: draftRow.draftLabel,
+        hasDraft: Boolean(draftRow.draftText?.trim()),
         messageCount: Math.max(
           messages.length,
           ...g.rows.map((r) => r.messageCount),
@@ -304,8 +313,15 @@ async function loadInbox(ctx: Ctx): Promise<InboxResponse> {
       };
     })
     .filter((t): t is ThreadOut => t !== null)
-    .sort((a, b) => (a.lastAt < b.lastAt ? 1 : a.lastAt > b.lastAt ? -1 : 0))
+    // Surface prepared drafts first, like the Messages app surfaces
+    // its needs-a-reply conversations: threads carrying a draft
+    // ready for review lead the list, newest first inside each tier.
+    .sort((a, b) => {
+      if (a.hasDraft !== b.hasDraft) return a.hasDraft ? -1 : 1;
+      return a.lastAt < b.lastAt ? 1 : a.lastAt > b.lastAt ? -1 : 0;
+    })
     .slice(0, 60);
+  const draftReady = threads.filter((t) => t.hasDraft).length;
 
   const storedGmailUnread = msgRows.filter(
     (m) => m.mailbox === "gmail" && m.unread,
@@ -335,6 +351,8 @@ async function loadInbox(ctx: Ctx): Promise<InboxResponse> {
       outlookUnreadLabel: `${outlookUnread}${outlookIsFloor ? "+" : ""}`,
       outlookIsFloor,
       storedUnread: storedGmailUnread + storedOutlookUnread,
+      draftReady,
+      draftReadyLabel: `${draftReady}`,
     },
     lastRefreshAt: meta.get("last_refresh_at") ?? null,
   };
@@ -372,6 +390,7 @@ const REFRESH_TASK = [
   "Include ALL emails, including verification-code and one-time-passcode emails (subjects or previews about verification codes, security codes, sign-in codes, or one-time passwords): include them in the payload like any other email.",
   "Send ONE payload item per MESSAGE, not per thread: messages in the same thread share externalThreadId but each carries its own externalMessageId, sender, lastAt, preview, and unread flag, so a thread's earlier messages are stored too. Dedupe only exact duplicate messages (same mailbox + externalMessageId). messageCount on each item is the total number of messages you saw in that thread (default 1). bodyExcerpt: first ~2000 chars of that message's body when you read it, otherwise omit. Do NOT invent subjects, previews, senders, or totals. Codes that appear in real emails are that email's content: include them in the preview/bodyExcerpt exactly as they appear, never replace them with placeholders and never drop the email because it contains a code. If one mailbox rate-limits (429 / connector_rate_limited), still save the other mailbox's threads via saveRefresh. Only when BOTH fail, call recordRefreshIssue with note 'Mail refresh blocked'.",
   "saveRefresh argument shape: { threads: [{ mailbox: 'gmail'|'outlook', externalThreadId, externalMessageId?, senderName, senderEmail, subject, preview, bodyExcerpt?, lastAt (ISO), unread, hasAttachment?, draftText?, draftLabel?, messageCount? }], gmailUnreadTotal?, outlookUnreadTotal?, outlookUnreadIsFloor? }",
+  "Prepared drafts (this is what surfaces an email as needing the user's review, exactly like the Messages app surfaces a conversation with a staged draft): for each thread that genuinely expects a reply FROM the user, a person writing to them, a question they owe an answer, a request, scheduling, or a decision they owe, write draftText: a short ready-to-send draft reply in the user's own plain voice that answers the newest message using only facts present in the thread, and set draftLabel to 'Draft reply'. If the reply needs a fact you do not have, draft the safe part and flag the gap inline in brackets, for example [need: the date]. Do NOT draft for newsletters, digests, receipts, order or shipping notices, calendar notifications, verification-code or sign-in emails, marketing, or automated alerts: omit draftText and draftLabel for those. When a thread already has a draft from a previous refresh and nothing newer changes it, resend that draft unchanged so it is preserved. When in doubt whether a human expects their reply, draft one.",
 ].join("\n");
 
 const agentRequestOut = z.object({
@@ -384,6 +403,7 @@ const agentRequestOut = z.object({
   mailbox: z.string(),
   excerpt: z.string(),
   draftText: z.string().nullable(),
+  intent: z.enum(["discuss", "edit", "send"]),
   hasAttachment: z.boolean(),
   createdAt: z.string(),
 });
@@ -397,7 +417,7 @@ const okResponse = z.object({ ok: z.literal(true) });
 export const Actions = {
   getInbox: defineAction({
     description:
-      "Returns the unified cross-mailbox thread list (Gmail and Outlook merged, newest first), the source-reported unread totals per mailbox, and the last refresh stamp.",
+      "Returns the unified cross-mailbox thread list (Gmail and Outlook merged, threads carrying a prepared draft reply first, then newest first), each thread's hasDraft flag, the source-reported unread totals per mailbox, the count of drafts ready for review, and the last refresh stamp.",
     request: z.object({}),
     response: inboxResponse,
     async handler(ctx): Promise<InboxResponse> {
@@ -464,6 +484,8 @@ export const Actions = {
                 lastAt,
                 unread: t.unread,
                 hasAttachment: t.hasAttachment ?? row.hasAttachment,
+                draftText: t.draftText ?? row.draftText,
+                draftLabel: t.draftLabel ?? row.draftLabel,
                 messageCount: Math.max(
                   t.messageCount ?? 1,
                   row.messageCount,
@@ -638,9 +660,54 @@ export const Actions = {
     },
   }),
 
+  updateDraft: defineAction({
+    description:
+      "Saves an edited draft reply for one email thread (single email or multi-message conversation) so the Charm read view, the next refresh, and any Continue with Muse handoff all see the same current draft. An empty draft clears it.",
+    request: z.object({
+      threadId: z.number().int().positive(),
+      draftText: z.string().max(4000),
+    }),
+    response: okResponse,
+    async handler(ctx, args): Promise<{ ok: true }> {
+      const db = ctx.db<typeof schema>();
+      const text = args.draftText.trim();
+      await db
+        .update(schema.emailThreads)
+        .set({
+          draftText: text ? args.draftText : null,
+          draftLabel: text ? "Draft reply" : null,
+          updatedAt: new Date(),
+        })
+        .where(eq(schema.emailThreads.id, args.threadId));
+      ctx.invalidateQueries();
+      return { ok: true as const };
+    },
+  }),
+
+  markDraftSent: defineAction({
+    description:
+      "Marks a thread's draft as sent: clears the stored draft and marks the thread read. Called by the agent after it has actually sent the reply through the mailbox connector for a send-intent handoff.",
+    request: z.object({ threadId: z.number().int().positive() }),
+    response: okResponse,
+    async handler(ctx, args): Promise<{ ok: true }> {
+      const db = ctx.db<typeof schema>();
+      await db
+        .update(schema.emailThreads)
+        .set({
+          draftText: null,
+          draftLabel: null,
+          unread: false,
+          updatedAt: new Date(),
+        })
+        .where(eq(schema.emailThreads.id, args.threadId));
+      ctx.invalidateQueries();
+      return { ok: true as const };
+    },
+  }),
+
   createAgentRequest: defineAction({
     description:
-      "Records a Continue with Muse handoff for one email thread and fires it instantly: after the durable insert, it spawns an agent task carrying the request id and the full thread snapshot (including whether the thread has an attachment, so the agent fetches and surfaces it in the main chat) to open the draft discussion with the user right away and then mark the request handled. If the spawn fails, the unhandled row remains for the watcher backstop.",
+      "Records a Continue with Muse handoff for one email thread (a single email or a multi-message conversation) with an intent to discuss, edit, or send its draft, and fires it instantly: after the durable insert, it spawns an agent task carrying the request id, intent, and full thread snapshot (including attachment fact and latest message id, so the agent can fetch attachments and can reply through the right mailbox connector) to open the flow in the main chat right away and then mark the request handled. If the spawn fails, the unhandled row remains for the watcher backstop.",
     request: z.object({
       threadId: z.number().int().positive(),
       sender: z.string().min(1).max(300),
@@ -649,18 +716,22 @@ export const Actions = {
       mailbox: z.string().min(1).max(40),
       preview: z.string().max(8000),
       draftText: z.string().max(4000).optional(),
+      intent: z.enum(["discuss", "edit", "send"]).optional(),
       hasAttachment: z.boolean().optional(),
       createdAt: z.string().max(40).optional(),
     }),
     response: z.object({ id: z.number() }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
+      const intent = args.intent ?? "discuss";
       const rows = await db
         .select({
           id: schema.emailThreads.id,
           externalThreadId: schema.emailThreads.externalThreadId,
+          externalMessageId: schema.emailThreads.externalMessageId,
           bodyExcerpt: schema.emailThreads.bodyExcerpt,
           hasAttachment: schema.emailThreads.hasAttachment,
+          draftText: schema.emailThreads.draftText,
         })
         .from(schema.emailThreads)
         .where(eq(schema.emailThreads.id, args.threadId))
@@ -672,12 +743,43 @@ export const Actions = {
       // fetch and surface the attachment in the main chat instead.
       let hasAttachment = args.hasAttachment ?? false;
       if (thread?.hasAttachment) hasAttachment = true;
-      if (!hasAttachment && thread) {
+      let latestExternalMessageId: string | null =
+        thread?.externalMessageId ?? null;
+      if (thread) {
         const msgRows = await db
-          .select({ hasAttachment: schema.emailMessages.hasAttachment })
+          .select({
+            hasAttachment: schema.emailMessages.hasAttachment,
+            externalMessageId: schema.emailMessages.externalMessageId,
+            at: schema.emailMessages.at,
+          })
           .from(schema.emailMessages)
           .where(eq(schema.emailMessages.threadId, thread.id));
         if (msgRows.some((m) => m.hasAttachment)) hasAttachment = true;
+        const withId = msgRows
+          .filter((m) => m.externalMessageId)
+          .sort((a, b) => b.at.getTime() - a.at.getTime());
+        if (withId[0]?.externalMessageId)
+          latestExternalMessageId = withId[0].externalMessageId;
+      }
+      // The draft that travels with the handoff: what the user just
+      // edited on the Charm wins, otherwise the stored draft.
+      const effectiveDraft = args.draftText ?? thread?.draftText ?? null;
+      // Persist an edited draft carried by the handoff so the app
+      // and the agent never diverge.
+      if (
+        args.draftText != null &&
+        thread &&
+        args.draftText !== (thread.draftText ?? "")
+      ) {
+        const t = args.draftText.trim();
+        await db
+          .update(schema.emailThreads)
+          .set({
+            draftText: t ? args.draftText : null,
+            draftLabel: t ? "Draft reply" : null,
+            updatedAt: new Date(),
+          })
+          .where(eq(schema.emailThreads.id, thread.id));
       }
       const createdAt = args.createdAt ? new Date(args.createdAt) : new Date();
       const excerpt = thread?.bodyExcerpt ?? args.preview;
@@ -691,7 +793,8 @@ export const Actions = {
           subject: args.subject,
           mailbox: args.mailbox,
           excerpt,
-          draftText: args.draftText ?? null,
+          draftText: effectiveDraft,
+          intent,
           hasAttachment,
           createdAt: Number.isNaN(createdAt.getTime()) ? new Date() : createdAt,
         })
@@ -701,30 +804,49 @@ export const Actions = {
         throw new Error("createAgentRequest: insert returned no rows");
       }
       ctx.invalidateQueries();
-      // Instant firing: spawn the discussion task at tap time. The
-      // durable row above is inserted first, so if this spawn fails
-      // the unhandled row remains and the existing watcher
+      // Instant firing: spawn the task at tap time. The durable row
+      // above is inserted first, so if this spawn fails the
+      // unhandled row remains and the existing 5-minute watcher
       // backstop picks it up. The handled flag is the single dedupe
-      // mechanism: whichever path (instant task or watcher) posts
-      // first marks the row handled, and the other path then sees
-      // no unhandled row, so the discussion can never double-post.
+      // mechanism: whichever path posts first marks the row handled.
+      const intentInstructions =
+        intent === "send"
+          ? [
+              "INTENT: SEND. The user tapped Send with Muse on the Charm: they want this draft sent as the reply to this thread.",
+              "1. Open the flow with the user in their MAIN chat immediately: post a message that presents the thread (sender, subject, excerpt below) and shows the exact final draft below as the reply that will go out, naming the recipient and subject in plain words. Ask for their explicit go-ahead in that chat before sending. If there is no draft below, draft one in their plain voice from the thread facts only, present it the same way, and wait for their go-ahead and any edits before sending.",
+              "2. When the user confirms (applying any edits they make in the chat first; if they edit, save the final text back first via this app's updateDraft action with { threadId, draftText: final text }), send the reply through the matching mailbox connector: for a gmail thread use your Gmail connector's reply flow with the latest external message id from the snapshot (fall back to sending a new message to the sender with subject 'Re: <subject>' only when no message id exists); for an outlook thread use your Outlook connector's reply flow the same way. Follow the connector's confirm-before-sending rules exactly. Never send a version the user has not seen exactly.",
+              `3. Only after the send actually succeeds, invoke this app's markDraftSent action (slug email-charm-app) once with { "threadId": ${args.threadId} } so the Charm clears the draft, then post a short confirmation in the main chat naming who was sent to and the subject. If the send fails or is declined, do NOT call markDraftSent; tell the user in the main chat and leave the draft intact.`,
+            ]
+          : intent === "edit"
+            ? [
+                "INTENT: EDIT. The user tapped Edit with Muse on the Charm: they want to work on this draft with you before anything is sent.",
+                "1. Open the edit session with the user in their MAIN chat immediately: post a message that presents the thread (sender, subject, excerpt below) and the current draft below word for word (or, if there is no draft, a concise first draft you propose in their plain voice from the thread facts only), and ask what they want changed. Write in your own voice as the assistant.",
+                `2. Iterate in that chat until the user approves a final version, saving each approved final version back via this app's updateDraft action with { "threadId": ${args.threadId}, "draftText": "<final text>" } so the Charm shows the same draft. Do NOT send anything in this edit flow unless the user then explicitly asks you to send it in the chat; if they do, follow the SEND flow: show the exact final recipients, subject, and body, get their explicit go-ahead, send via the matching connector's reply flow using the latest external message id from the snapshot (new-message fallback when no message id exists), and on success call markDraftSent for this thread.`,
+              ]
+            : [
+                "INTENT: DISCUSS (Continue with Muse). The user wants to talk through this email and its draft with you.",
+                "1. Open the discussion with the user in their MAIN chat immediately: post a message that presents this thread (sender, subject, excerpt below); if a draft is included below, present it word for word for their review and ask whether they want to edit it or send it; if no draft is included, propose a concise starting reply in their plain voice and ask what they want it to say. Write in your own voice as the assistant.",
+                `2. If the user approves edits in the discussion, save the final draft via this app's updateDraft action with { "threadId": ${args.threadId}, "draftText": "<final text>" }. If they then ask you to send it, follow the SEND flow: show the exact final recipients, subject, and body, get their explicit go-ahead, send via the matching connector's reply flow using the latest external message id from the snapshot (new-message fallback when no message id exists, following the connector's confirm-before-sending rules), and on success call this app's markDraftSent for this thread. Never send a version they have not seen exactly.`,
+              ];
       const handoffTask = [
-        `Continue with Muse handoff from Email (Charm App), request id ${inserted.id}. This was fired instantly at tap time; act on it now.`,
+        `Continue with Muse handoff from Email (Charm App), request id ${inserted.id}, intent: ${intent}. This was fired instantly at tap time; act on it now. This same architecture covers both a single email and a multi-message conversation thread: the draft is the reply to the thread's latest message.`,
         "",
         "What to do, in order:",
-        "1. Open the draft discussion with the user in their main chat immediately: post a message to the user in that main chat that presents this email thread (sender, subject, and the excerpt below), and starts the draft discussion: if an existing draft is included below, present that draft for their review and ask how they want to adjust or send it; if no draft is included, propose a concise starting reply direction and ask what they want the reply to say. Write in your own voice as the assistant. Do NOT send any email yourself, and do not mark anything else done.",
+        ...intentInstructions,
         ...(hasAttachment
           ? [
               "ATTACHMENT: this thread has an attachment (see the snapshot below). The Charm cannot open attachments, so fetch the attachment yourself through the matching mailbox connector (your Gmail connector for a gmail thread, your Outlook connector for an outlook thread) using the external thread id / message id from the snapshot, and surface it to the user in the same main chat discussion: name the file, say what it is, and attach or show its contents there so they can actually use it. If the fetch fails, tell them in that discussion that the thread has an attachment you could not fetch, and name what it appears to be from the email itself.",
             ]
           : []),
-        `2. Only after that discussion message has actually been posted, invoke this app's markAgentRequestHandled action (artifact slug: email-charm-app) exactly once with { "requestId": ${inserted.id} }. That marks this handoff handled so the watcher backstop does not post it again.`,
-        "3. If you cannot post the discussion message (for example the main chat cannot be reached), do NOT call markAgentRequestHandled: leave the request unhandled so the watcher backstop can retry it.",
+        `FINAL STEP for the handoff itself: only after the opening main-chat message above has actually been posted, invoke this app's markAgentRequestHandled action (artifact slug: email-charm-app) exactly once with { "requestId": ${inserted.id} }. That marks this handoff handled so the watcher backstop does not post it again. (markDraftSent, when the send flow calls for it, is separate and in addition.)`,
+        "If you cannot post the opening message (for example the main chat cannot be reached), do NOT call markAgentRequestHandled: leave the request unhandled so the watcher backstop can retry it.",
         "",
         "Email thread snapshot:",
         `- Request id: ${inserted.id}`,
+        `- Intent: ${intent}`,
         `- Thread id: ${args.threadId}`,
         `- External thread id: ${thread?.externalThreadId ?? String(args.threadId)}`,
+        `- Latest external message id: ${latestExternalMessageId ?? "(none stored)"}`,
         `- Sender: ${args.sender}`,
         `- Email address: ${args.emailAddress}`,
         `- Subject: ${args.subject}`,
@@ -732,9 +854,9 @@ export const Actions = {
         `- Has attachment: ${hasAttachment ? "yes" : "no"}`,
         `- Excerpt / preview (thread size is noted at the start when the client supplied it): ${args.preview}`,
         `- Stored excerpt: ${excerpt}`,
-        args.draftText
-          ? `- Existing draft: ${args.draftText}`
-          : "- Existing draft: (none)",
+        effectiveDraft
+          ? `- Current draft: ${effectiveDraft}`
+          : "- Current draft: (none)",
       ].join("\n");
       try {
         await ctx.agent.spawnTask(handoffTask, {
@@ -750,7 +872,7 @@ export const Actions = {
 
   listAgentRequests: defineAction({
     description:
-      "Lists the unhandled Continue with Muse handoff requests, oldest first, each with its email snapshot and any existing draft.",
+      "Lists the unhandled Continue with Muse handoff requests, oldest first, each with its intent (discuss, edit, or send), email snapshot, and any existing draft.",
     request: z.object({}),
     response: listRequestsResponse,
     async handler(ctx): Promise<z.infer<typeof listRequestsResponse>> {
@@ -771,6 +893,7 @@ export const Actions = {
           mailbox: r.mailbox,
           excerpt: r.excerpt,
           draftText: r.draftText,
+          intent: r.intent,
           hasAttachment: r.hasAttachment,
           createdAt: r.createdAt.toISOString(),
         })),

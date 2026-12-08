@@ -23,9 +23,16 @@ single glanceable view.
   example `SMS and RCS` or `Messenger`), the latest-activity time, and
   a dot marker on conversations that need a reply.
 - **Read view.** Tapping a row opens the conversation in large type:
-  the latest message, a staged draft reply, and two actions:
+  the latest message, the staged draft reply in an editable field, and
+  the draft handoff actions:
   - **Continue with Muse**: hands the conversation to the user's
-    Muse agent to discuss the draft (see the handoff contract below).
+    Muse agent to review the draft together (see the handoff contract
+    below).
+  - **Edit draft with Muse**: opens an editing session in chat; the
+    edited text rides along with the handoff.
+  - **Send draft with Muse**: the agent shows the exact final text in
+    chat and sends it on the conversation's own channel only after the
+    user confirms it there.
   - **Close**: returns to the list.
   A short line under the message notes that photos, videos, Snaps,
   and shares mentioned in a summary are viewable by asking Muse
@@ -87,7 +94,8 @@ The only persisted server state is the agent-request queue.
 | `conversation_name` | Conversation the request is about |
 | `channel` | Channel label snapshot at tap time |
 | `latest_message` | Latest-message snapshot at tap time |
-| `draft_text` | Staged draft snapshot at tap time |
+| `draft_text` | Draft snapshot at tap time (the in-app edited text when the user edited it first) |
+| `draft_mode` | Draft mode the tap chose: `review`, `edit`, or `send`; added by migration `0004` with default `review` |
 | `created_at` | When the request was recorded |
 | `handled_at` | Set when the agent picks the request up; handled rows never list again |
 
@@ -96,7 +104,7 @@ The only persisted server state is the agent-request queue.
 `server/src/actions.ts` exposes four actions (typed end to end; the
 client calls them through `client/src/api.ts`):
 
-- `createAgentRequest({ conversationName, channel, latestMessage, draftText, createdAt? }) -> { id }`
+- `createAgentRequest({ conversationName, channel, latestMessage, draftText, draftMode?, draftEdited?, createdAt? }) -> { id }`
 - `createUpdateRequest({ asOfLabel, createdAt? }) -> { id }`: the
   Ask Muse to update Messages handoff; records a
   `kind: "update_messages"` row in the same queue and spawns the
@@ -109,17 +117,25 @@ client calls them through `client/src/api.ts`):
 
 The handoff is **insert-first, then spawn**:
 
-1. The user taps **Continue with Muse** in a conversation's read view.
+1. The user taps one of the three draft handoff pills in a
+   conversation's read view, choosing the `draftMode`: `review`
+   (Continue with Muse), `edit` (Edit draft with Muse), or `send`
+   (Send draft with Muse). If they edited the draft in the read view
+   first, the edited text is what gets handed off (`draftEdited` set).
 2. `createAgentRequest` inserts a durable `agent_requests` row with
-   the full conversation snapshot and returns its `id`.
+   the full conversation snapshot and the mode, and returns its `id`.
 3. Only after the insert succeeds, the action spawns an agent task via
    `ctx.agent.spawnTask`, carrying the request id plus the snapshot
-   (conversation name, channel, latest message, staged draft). The
+   (conversation name, channel, latest message, draft, mode). The
    task instructs the agent to:
-   - open a draft discussion with the user in their main chat: name
-     the conversation and channel, quote the latest message, present
-     the staged draft for refinement or approval, and **not** send
-     anything to the contact itself; then
+   - open the draft flow with the user in their main chat: name the
+     conversation and channel, quote the latest message, and present
+     the draft. In `review` mode it is discussed and refined; in
+     `edit` mode the agent iterates on the text with the user; in
+     `send` mode the agent shows the exact final text and **sends
+     nothing to the contact until the user explicitly confirms that
+     exact text in the chat**, then delivers it on the conversation's
+     own channel and confirms what was sent; then
    - call `markAgentRequestHandled({ id })` exactly once.
    The spawn uses `expectsAction: "markAgentRequestHandled"` and
    `dedupeKey: "messages-continue-<id>"`.

@@ -13,15 +13,20 @@ No real email, real address, or real account data is included.
 
 ## Views
 
-- **Glance** — a hero unread numeral (the mailboxes' own reported totals),
-  the top two threads of the unified list, and a "View all" pill.
-- **List** — one row per thread, newest first: sender, subject, preview of
-  the latest message, a message-count pill for multi-message threads, a
+- **Glance** — a hero numeral: drafts ready for review when any exist,
+  otherwise the unread numeral (the mailboxes' own reported totals); the
+  top two threads of the unified list, draft-ready threads first, and a
+  "View all" pill.
+- **List** — a "Ready for your review" section of draft-ready threads,
+  then one row per thread, newest first: sender, subject, preview of the
+  latest message, a message-count pill for multi-message threads, a
   Gmail/Outlook badge, and a per-mailbox unread totals line. A Refresh
   button re-runs the refresh pipeline.
 - **Read** — the thread's messages, latest first, each with sender,
-  subject, and excerpt, plus any staged draft. The **Continue with Muse**
-  button hands the thread to the agent (below).
+  subject, and excerpt, then the draft in an editable card (a **Save
+  draft** pill appears when it changed). **Edit with Muse** and **Send
+  with Muse** pills hand the thread and its draft to the agent
+  (below).
 - **Attachments are labeled, never opened.** A thread or message with an
   attachment shows a plain "Has attachment" label (paperclip glyph, no
   button) on the list row, in the read-view header, and on the message
@@ -50,8 +55,9 @@ Drizzle / SQLite, migrations in `drizzle/`, schema in
   `outlook_unread_is_floor`), and the last refresh-issue stamp.
 - `agent_requests` — the Continue with Muse outbox: one row per tap,
   carrying a snapshot of the thread (sender, address, subject, mailbox,
-  excerpt, any draft, and a `has_attachment` flag — migration `0004`)
-  and a `handled` flag.
+  excerpt, any draft, and a `has_attachment` flag — migration `0004`),
+  an `intent` (`discuss`, `edit`, or `send` — migration `0005`), and a
+  `handled` flag.
 
 ## Threading
 
@@ -85,7 +91,12 @@ All actions are defined in `server/src/actions.ts`:
   threads, and stores the reported unread totals.
 - `recordRefreshIssue` — records that a refresh could not complete,
   without stamping a fresh check time.
-- `createAgentRequest` — the Continue with Muse handoff (below).
+- `createAgentRequest` — the Continue with Muse handoff (below),
+  carrying an `intent` (discuss / edit / send) and the current draft.
+- `updateDraft` — saves an edited draft for a thread, so the read view,
+  the next refresh, and any handoff all see the same draft.
+- `markDraftSent` — clears a thread's draft and marks it read; called by
+  the agent only after a send-intent reply actually went out.
 - `listAgentRequests` / `markAgentRequestHandled` — the handoff outbox
   read and close actions, used by the watcher backstop.
 
@@ -103,7 +114,12 @@ constant in `server/src/actions.ts`) instructs the agent to:
    thread/message ids, unread and attachment flags).
 3. Include **all** mail, including verification-code and one-time-passcode
    emails, exactly as received.
-4. Call `saveRefresh` once with every message plus the mailboxes'
+4. For threads that genuinely expect a reply from the user, compose a
+   short ready-to-send **prepared draft** (`draftText` / `draftLabel`) in
+   the user's voice from the thread's facts — never for newsletters,
+   receipts, tracking notices, verification codes, or automated alerts.
+   Draft-ready threads are what the app surfaces for review.
+5. Call `saveRefresh` once with every message plus the mailboxes'
    reported unread totals — or, if one mailbox rate-limits, save the
    other mailbox's mail; only if both fail, call `recordRefreshIssue`.
 
@@ -113,28 +129,37 @@ when the store is empty.
 
 ## Continue with Muse handoff
 
-Tapping **Continue with Muse** in the read view calls
-`createAgentRequest`, which:
+The read view carries two handoff pills, **Edit with Muse** and **Send
+with Muse**, over the same `createAgentRequest` contract (a plain
+discuss intent is also supported):
 
-1. **Inserts first** — durably records the handoff (thread snapshot +
-   any existing draft) in `agent_requests` and returns its id.
-2. **Fires instantly** — spawns an agent task carrying the request id and
-   the full snapshot, instructing the agent to open a draft discussion
-   with the user in their main chat right away (presenting the draft for
-   review, or proposing a reply direction when there is none) and then
-   call `markAgentRequestHandled` for that id. The agent never sends
-   email itself. The request also carries the thread's attachment fact,
-   resolved authoritatively at insert time (the client flag OR the
-   stored thread row OR any stored message in the thread); when a
-   thread has an attachment, the spawned task additionally instructs
-   the agent to fetch it through the matching mailbox connector and
-   surface it in the same chat discussion.
+1. **Inserts first** — durably records the handoff (thread snapshot, the
+   current draft including any unsaved edits, and the `intent`) in
+   `agent_requests` and returns its id. An edited draft carried by the
+   handoff is persisted first, so the app and the agent never diverge.
+2. **Fires instantly** — spawns an agent task carrying the request id,
+   intent, and the full snapshot, and then calls
+   `markAgentRequestHandled` for that id:
+   - **edit** — opens an edit session in the user's main chat; the
+     approved final draft is saved back via `updateDraft`. Nothing is
+     sent unless the user then explicitly asks for it in chat.
+   - **send** — presents the exact final draft in the main chat and
+     waits for the user's explicit go-ahead; only then does the agent
+     reply through the matching mailbox connector (using the thread's
+     latest message id), and on success calls `markDraftSent` to clear
+     the draft. The app itself never sends.
+   The request also carries the thread's attachment fact, resolved
+   authoritatively at insert time (the client flag OR the stored thread
+   row OR any stored message in the thread); when a thread has an
+   attachment, the spawned task additionally instructs the agent to
+   fetch it through the matching mailbox connector and surface it in the
+   same chat discussion.
 3. **Falls back safely** — if the spawn fails, the row stays unhandled
    and a watcher polling `listAgentRequests` picks it up. The `handled`
    flag is the single dedupe mechanism, so the instant path and the
    watcher can never double-post.
 
-On success the button confirms in place ("Muse's on it").
+On success the pill confirms in place ("Muse is on it").
 
 ## Sample data
 

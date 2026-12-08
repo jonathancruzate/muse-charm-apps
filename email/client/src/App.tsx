@@ -1,17 +1,32 @@
-// Email (Charm App): a unified cross-mailbox inbox at Charm scale.
+// Email (Charm App): a unified cross-mailbox inbox at Charm scale,
+// surfaced like the Messages app: emails carrying a prepared draft
+// reply lead everything, because those are the ones waiting on
+// your review to respond.
 //
-// Three views: the glance (unread hero numeral, the top two rows of
-// the unified list, one pale View all pill), the full list (one row
-// per email thread: Gmail and Outlook conversations grouped, the same
-// conversation across both mailboxes merged into one row, latest
-// message as the preview, a count pill when a thread holds more than
-// one message, newest first, one quiet totals line), and the read
-// view (large type: the thread's messages latest first, each with
-// sender, subject, and excerpt, plus any staged draft, Close). The
-// read view carries the Continue with Muse button: it records a
-// durable handoff through createAgentRequest and confirms in place
-// with "Muse's on it". Fully self-contained: all data comes from the
-// app's own actions, nothing external opens.
+// Three views: the glance (hero numeral for drafts ready for
+// review when any exist, otherwise the unread count; the top two
+// rows, draft-ready threads first; one Muse blue View all pill), the
+// full list (a Ready for your review section of draft-ready
+// threads, then all mail: one row per email thread, Gmail and
+// Outlook conversations grouped, the same conversation across both
+// mailboxes merged into one row, latest message as the preview, a
+// Draft ready pill on rows carrying a prepared draft, a count pill
+// when a thread holds more than one message, one quiet totals
+// line), and the read view (large type: a Latest message section,
+// then the draft in an editable card under its draft label, a Save
+// draft pill when it changed, then the Continue with Muse
+// architecture: Edit with Muse and Send with Muse pills, then
+// Close). Both Muse pills record a durable handoff through
+// createAgentRequest with an intent (edit or send) plus the current
+// draft text, fire instantly into the main chat, and confirm in
+// place with "Muse is on it": Edit opens an edit session that saves
+// the approved final draft back via updateDraft; Send shows the
+// exact final draft for your go-ahead, then replies through
+// the matching mailbox connector and clears the draft via
+// markDraftSent. The same flow covers a single email and a
+// multi-message thread, whose draft replies to its latest message.
+// Fully self-contained: all data comes from the app's own actions,
+// nothing external opens.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -24,11 +39,18 @@ import {
   ChevronLeft,
   Mail,
   Paperclip,
+  Pencil,
   RefreshCw,
+  Save,
+  Send,
   Sparkles,
   X,
 } from "lucide-react";
+import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
+import type { Actions } from "../../server/src/actions";
 import { api, type ApiResponse } from "./api";
+
+const FIELDS = actionFields<typeof Actions>();
 
 type Inbox = ApiResponse<typeof api, "getInbox">;
 type Thread = Inbox["threads"][number];
@@ -130,14 +152,23 @@ export function App() {
   );
 }
 
-function MailboxBadge({ mailbox }: { mailbox: Thread["mailbox"] }) {
+function MailboxBadge({
+  mailbox,
+  inset = false,
+}: {
+  mailbox: Thread["mailbox"];
+  inset?: boolean;
+}) {
   return (
     <span
       style={{
         flexShrink: 0,
         padding: "3px 12px",
         borderRadius: 999,
-        background: "rgba(0,0,0,0.28)",
+        // Header chip on the black ground takes the row fill
+        // (#2c2c2c); inside a row it takes the chip inset
+        // (#1c1c1c) so it stays distinct from the row fill.
+        background: inset ? "var(--surface-dim)" : "var(--surface)",
         fontSize: 22,
         fontWeight: 600,
         color: "var(--text)",
@@ -160,7 +191,7 @@ function ThreadRow({
       type="button"
       className="pressable"
       onClick={() => onOpen(thread.id)}
-      aria-label={`Open email from ${thread.senderName}: ${thread.subject}`}
+      aria-label={`Open email from ${thread.senderName}: ${thread.subject}${thread.hasDraft ? ". Draft ready for your review" : ""}`}
       style={{
         display: "block",
         width: "100%",
@@ -252,7 +283,7 @@ function ThreadRow({
               flexShrink: 0,
               padding: "3px 12px",
               borderRadius: 999,
-              background: "rgba(0,0,0,0.28)",
+              background: "var(--surface-dim)",
               fontSize: 22,
               fontWeight: 600,
               color: "var(--text)",
@@ -262,8 +293,30 @@ function ThreadRow({
             {thread.messageCount} messages
           </span>
         )}
-        <MailboxBadge mailbox={thread.mailbox} />
+        <MailboxBadge mailbox={thread.mailbox} inset />
       </span>
+      {thread.hasDraft && (
+        <span
+          style={{
+            display: "flex",
+            alignItems: "center",
+            marginTop: 8,
+          }}
+        >
+          <span
+            style={{
+              padding: "3px 12px",
+              borderRadius: 999,
+              background: "var(--accent)",
+              color: "var(--on-accent)",
+              fontSize: 22,
+              fontWeight: 600,
+            }}
+          >
+            Draft ready
+          </span>
+        </span>
+      )}
       {thread.hasAttachment && (
         <span
           style={{
@@ -324,8 +377,8 @@ function EmptyState({
             height: 80,
             padding: "0 36px",
             borderRadius: 999,
-            background: "var(--surface)",
-            color: "var(--text)",
+            background: "var(--action)",
+            color: "var(--action-text)",
             fontSize: 26,
             fontWeight: 600,
           }}
@@ -350,8 +403,8 @@ function ErrorState({ onRetry }: { onRetry: () => void }) {
           height: 80,
           padding: "0 36px",
           borderRadius: 999,
-          background: "var(--surface)",
-          color: "var(--text)",
+          background: "var(--action)",
+          color: "var(--action-text)",
           fontSize: 26,
           fontWeight: 600,
         }}
@@ -383,6 +436,7 @@ function GlanceView({
 }) {
   const threads = inbox?.threads ?? [];
   const top = threads.slice(0, 2);
+  const draftReady = inbox?.totals.draftReady ?? 0;
 
   return (
     <div
@@ -403,6 +457,29 @@ function GlanceView({
           <ErrorState onRetry={onRetry} />
         ) : threads.length === 0 ? (
           <EmptyState refreshing={refreshing} onRefresh={onRefresh} />
+        ) : draftReady > 0 ? (
+          <div>
+            <p
+              style={{ fontSize: 104, fontWeight: 700, lineHeight: 1 }}
+              aria-label={`${inbox?.totals.draftReadyLabel ?? ""} drafts ready for your review`}
+            >
+              {inbox?.totals.draftReadyLabel}
+            </p>
+            <p style={{ marginTop: 6, fontSize: 24, color: "var(--dim)" }}>
+              ready for your review
+            </p>
+            <p style={{ marginTop: 4, fontSize: 22, color: "var(--dim)" }}>
+              {inbox?.totals.totalUnreadLabel} unread
+            </p>
+            <div
+              className="flex flex-col"
+              style={{ gap: 14, marginTop: 26 }}
+            >
+              {top.map((thread) => (
+                <ThreadRow key={thread.id} thread={thread} onOpen={onOpen} />
+              ))}
+            </div>
+          </div>
         ) : (
           <div>
             <p
@@ -554,14 +631,78 @@ function ListView({
           <EmptyState refreshing={refreshing} onRefresh={onRefresh} />
         ) : (
           <div>
-            <div
-              className="flex flex-col"
-              style={{ gap: 14, marginTop: 26 }}
-            >
-              {threads.map((thread) => (
-                <ThreadRow key={thread.id} thread={thread} onOpen={onOpen} />
-              ))}
-            </div>
+            {(() => {
+              const ready = threads.filter((t) => t.hasDraft);
+              const rest = threads.filter((t) => !t.hasDraft);
+              if (ready.length === 0) {
+                return (
+                  <div
+                    className="flex flex-col"
+                    style={{ gap: 14, marginTop: 26 }}
+                  >
+                    {threads.map((thread) => (
+                      <ThreadRow
+                        key={thread.id}
+                        thread={thread}
+                        onOpen={onOpen}
+                      />
+                    ))}
+                  </div>
+                );
+              }
+              return (
+                <div>
+                  <h2
+                    style={{
+                      marginTop: 30,
+                      fontSize: 30,
+                      fontWeight: 600,
+                      lineHeight: 1.4,
+                    }}
+                  >
+                    Ready for your review
+                  </h2>
+                  <div
+                    className="flex flex-col"
+                    style={{ gap: 14, marginTop: 16 }}
+                  >
+                    {ready.map((thread) => (
+                      <ThreadRow
+                        key={thread.id}
+                        thread={thread}
+                        onOpen={onOpen}
+                      />
+                    ))}
+                  </div>
+                  {rest.length > 0 && (
+                    <>
+                      <h2
+                        style={{
+                          marginTop: 36,
+                          fontSize: 30,
+                          fontWeight: 600,
+                          lineHeight: 1.4,
+                        }}
+                      >
+                        All mail
+                      </h2>
+                      <div
+                        className="flex flex-col"
+                        style={{ gap: 14, marginTop: 16 }}
+                      >
+                        {rest.map((thread) => (
+                          <ThreadRow
+                            key={thread.id}
+                            thread={thread}
+                            onOpen={onOpen}
+                          />
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            })()}
             {totals && (
               <p
                 style={{
@@ -590,12 +731,38 @@ function ReadView({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
-  const [sent, setSent] = useState(false);
+  const [draft, setDraft] = useState(thread.draftText ?? "");
+  const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [handoffIntent, setHandoffIntent] = useState<
+    "edit" | "send" | null
+  >(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const handoff = useMutation({
+  const dirty = draft !== (thread.draftText ?? "");
+
+  const saveDraft = useMutation({
     mutationFn: async () =>
-      api.createAgentRequest({
+      await api.updateDraft({ threadId: thread.id, draftText: draft }),
+    onSuccess: () => {
+      setSaved(true);
+      setSaveError(null);
+      void queryClient.invalidateQueries({ queryKey: ["inbox"] });
+    },
+    onError: (e) =>
+      setSaveError(
+        e instanceof Error ? e.message : "That draft did not save.",
+      ),
+  });
+
+  const handoff = useMutation({
+    mutationFn: async (intent: "edit" | "send") => {
+      // Persist any on-Charm edit first so the app, the handoff
+      // snapshot, and the agent all carry the same draft text.
+      if (dirty) {
+        await api.updateDraft({ threadId: thread.id, draftText: draft });
+      }
+      return await api.createAgentRequest({
         threadId: thread.id,
         sender: thread.senderName,
         emailAddress: thread.senderEmail,
@@ -606,12 +773,16 @@ function ReadView({
             ? `Thread of ${thread.messageCount} messages. Latest message: ${thread.bodyExcerpt ?? thread.preview}`
             : (thread.bodyExcerpt ?? thread.preview),
         hasAttachment: thread.hasAttachment,
-        ...(thread.draftText ? { draftText: thread.draftText } : {}),
+        draftText: draft,
+        intent,
         createdAt: new Date().toISOString(),
-      }),
-    onSuccess: () => {
-      setSent(true);
+      });
+    },
+    onSuccess: (_data, intent) => {
+      setHandoffIntent(intent);
+      setNotice(null);
       void queryClient.invalidateQueries({ queryKey: ["agent-requests"] });
+      void queryClient.invalidateQueries({ queryKey: ["inbox"] });
     },
     onError: (e) =>
       setNotice(
@@ -620,6 +791,9 @@ function ReadView({
   });
 
   const body = thread.bodyExcerpt ?? thread.preview;
+  const hasDraftText = draft.trim().length > 0;
+  const handoffBusy = handoff.isPending;
+  const handoffDone = handoffIntent !== null;
 
   return (
     <div
@@ -692,6 +866,16 @@ function ReadView({
         >
           {thread.subject}
         </h2>
+        <h3
+          style={{
+            marginTop: 26,
+            fontSize: 24,
+            fontWeight: 600,
+            color: "var(--dim)",
+          }}
+        >
+          Latest message
+        </h3>
         {thread.messages.length > 1 ? (
           <div
             className="flex flex-col"
@@ -791,31 +975,105 @@ function ReadView({
             {body}
           </p>
         )}
-        {thread.draftText && (
-          <div
-            style={{
-              marginTop: 22,
-              padding: "18px 20px",
-              borderRadius: 28,
-              background: "var(--surface)",
-            }}
+        <h3
+          style={{
+            marginTop: 30,
+            fontSize: 24,
+            fontWeight: 600,
+            color: "var(--dim)",
+          }}
+        >
+          {thread.draftLabel ?? "Draft reply"}
+        </h3>
+        <div
+          style={{
+            marginTop: 10,
+            padding: "18px 20px",
+            borderRadius: 28,
+            background: "var(--surface)",
+          }}
+        >
+          <label
+            htmlFor="draft-editor"
+            style={{ fontSize: 22, color: "var(--dim)" }}
           >
-            <p style={{ fontSize: 22, fontWeight: 600, color: "var(--dim)" }}>
-              {thread.draftLabel ?? "Draft"}
-            </p>
-            <p
-              style={{
-                marginTop: 8,
-                fontSize: 27,
-                lineHeight: 1.4,
-                whiteSpace: "pre-wrap",
-                overflowWrap: "break-word",
-              }}
-            >
-              {thread.draftText}
-            </p>
-          </div>
-        )}
+            {thread.draftText
+              ? "Tap the draft to edit it here, or use Muse below."
+              : "No draft yet. Type one here, or tap Edit with Muse and Muse will draft it with you in chat."}
+          </label>
+          <textarea
+            id="draft-editor"
+            {...FIELDS.updateDraft.draftText}
+            aria-label="Draft reply, editable"
+            value={draft}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              setSaved(false);
+            }}
+            rows={5}
+            placeholder="Write your reply…"
+            style={{
+              display: "block",
+              width: "100%",
+              marginTop: 10,
+              padding: 0,
+              border: "none",
+              outline: "none",
+              resize: "vertical",
+              background: "transparent",
+              color: "var(--text)",
+              fontSize: 27,
+              lineHeight: 1.4,
+              fontFamily: "inherit",
+            }}
+          />
+          {(dirty || saved || saveError) && (
+            <div style={{ marginTop: 12 }}>
+              {saveError ? (
+                <p role="alert" style={{ fontSize: 22, color: "var(--danger)" }}>
+                  {saveError}
+                </p>
+              ) : saved && !dirty ? (
+                <p
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    fontSize: 22,
+                    color: "var(--dim)",
+                  }}
+                >
+                  <Check size={22} aria-hidden /> Draft saved
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  className="pressable"
+                  onClick={() => saveDraft.mutate()}
+                  disabled={saveDraft.isPending}
+                  aria-label="Save draft"
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 10,
+                    height: 72,
+                    padding: "0 28px",
+                    borderRadius: 999,
+                    background: "var(--action)",
+                    color: "var(--action-text)",
+                    fontSize: 24,
+                    fontWeight: 600,
+                    opacity: saveDraft.isPending ? 0.6 : 1,
+                  }}
+                >
+                  <Save size={26} aria-hidden />
+                  {saveDraft.isPending ? "Saving…" : "Save draft"}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       <div style={{ flex: 1, minHeight: 24 }} />
@@ -824,9 +1082,6 @@ function ReadView({
         style={{
           paddingLeft: SIDE_PAD,
           paddingRight: SIDE_PAD,
-          // 34px clears the 144px corner curve for the Close
-          // pill's bottom arcs (clip audit 2026-12-07: at 28px
-          // the arc tips grazed the squircle by ~3px).
           paddingBottom: "max(34px, env(safe-area-inset-bottom))",
         }}
       >
@@ -846,12 +1101,12 @@ function ReadView({
         <button
           type="button"
           className="pressable"
-          onClick={() => handoff.mutate()}
-          disabled={sent || handoff.isPending}
+          onClick={() => handoff.mutate("edit")}
+          disabled={handoffDone || handoffBusy}
           aria-label={
-            sent
-              ? "Muse is on it"
-              : `Continue with Muse about the email from ${thread.senderName}`
+            handoffIntent === "edit"
+              ? "Muse is on it, editing the draft"
+              : `Edit draft with Muse for the email from ${thread.senderName}`
           }
           style={{
             display: "flex",
@@ -865,20 +1120,79 @@ function ReadView({
             color: "var(--action-text)",
             fontSize: 31,
             fontWeight: 600,
-            opacity: handoff.isPending ? 0.6 : 1,
+            opacity: handoffBusy && !handoffDone ? 0.6 : 1,
           }}
         >
-          {sent ? (
+          {handoffIntent === "edit" ? (
             <Check size={32} aria-hidden />
           ) : (
-            <Sparkles size={32} aria-hidden />
+            <Pencil size={32} aria-hidden />
           )}
-          {sent
-            ? "Muse's on it"
-            : handoff.isPending
+          {handoffIntent === "edit"
+            ? "Muse is on it"
+            : handoffBusy
               ? "Sending…"
-              : "Continue with Muse"}
+              : "Edit with Muse"}
         </button>
+        <button
+          type="button"
+          className="pressable"
+          onClick={() => handoff.mutate("send")}
+          disabled={handoffDone || handoffBusy || !hasDraftText}
+          aria-label={
+            handoffIntent === "send"
+              ? "Muse is on it, sending the draft"
+              : `Send draft with Muse to ${thread.senderName}`
+          }
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 12,
+            width: "100%",
+            height: 96,
+            marginTop: 12,
+            borderRadius: 999,
+            background: "var(--action)",
+            color: "var(--action-text)",
+            fontSize: 31,
+            fontWeight: 600,
+            opacity: !hasDraftText ? 0.45 : handoffBusy ? 0.6 : 1,
+          }}
+        >
+          {handoffIntent === "send" ? (
+            <Check size={32} aria-hidden />
+          ) : (
+            <Send size={32} aria-hidden />
+          )}
+          {handoffIntent === "send"
+            ? "Muse is on it"
+            : "Send with Muse"}
+        </button>
+        {!hasDraftText && !handoffDone && (
+          <p
+            style={{
+              marginTop: 10,
+              fontSize: 22,
+              color: "var(--dim)",
+              textAlign: "center",
+            }}
+          >
+            Write or draft a reply above to send it.
+          </p>
+        )}
+        <p
+          style={{
+            marginTop: 10,
+            fontSize: 22,
+            color: "var(--dim)",
+            textAlign: "center",
+          }}
+        >
+          <Sparkles size={20} aria-hidden style={{ verticalAlign: -3 }} />{" "}
+          Continue with Muse opens in your main chat. Send confirms the
+          exact draft there first.
+        </p>
         <button
           type="button"
           className="pressable"
@@ -905,3 +1219,4 @@ function ReadView({
     </div>
   );
 }
+

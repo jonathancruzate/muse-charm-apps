@@ -2,9 +2,9 @@
    Charm design system. Main list rows are the fully neutral
    Muse-image grey (#2c2c2c, the Reset screen rows in the official
    Muse image) with light near-white text and muted icon grey
-   (#8f9191) for generic row icons; pale neutral near-white action pills (See all
-   conversations, Continue with Muse, the native Allow shade,
-   dark neutral label), and a medium neutral grey dismiss pill
+   (#8f9191) for generic row icons; Muse blue action pills (#007FFD fill, white label/icon)
+   (See all conversations, Continue with Muse, the edit/send
+   draft handoffs), and a medium neutral grey dismiss pill
    for Close (#6e6e6e, the native Deny grey, same token Maps
    (Charm App) ships) with a light neutral label. No pink,
    magenta, or lavender tints anywhere in the palette: the
@@ -46,8 +46,9 @@
   --dim: #b9bec6;
   --border: #2c2c2c;
   --accent: #f5f6fa;
-  --primary: #f2eee6;
-  --primary-text: #17171c;
+  --on-accent: #17171c;
+  --primary: #007FFD;
+  --primary-text: #ffffff;
   --dismiss: #6e6e6e;
   --dismiss-text: #f5f6fa;
   --radius: 26px;

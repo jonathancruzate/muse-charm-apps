@@ -295,8 +295,8 @@ export function App() {
           style={{
             height: 96,
             borderRadius: 999,
-            background: "#f5f6fa",
-            color: "#111827",
+            background: "#007ffd",
+            color: "#ffffff",
             fontSize: 31,
             fontWeight: 600,
             marginTop: 28,
@@ -356,7 +356,7 @@ export function App() {
                 style={{
                   height: "100%",
                   width: `${Math.min(100, Math.max(0, d.barPct))}%`,
-                  background: "#f5f6fa",
+                  background: "#007ffd",
                   borderRadius: 999,
                 }}
               />
@@ -425,8 +425,8 @@ export function App() {
             height: 96,
             gap: 12,
             borderRadius: 999,
-            background: "#f5f6fa",
-            color: "#111827",
+            background: "#007ffd",
+            color: "#ffffff",
             fontSize: 31,
             fontWeight: 600,
             marginTop: 20,
@@ -500,7 +500,7 @@ export function App() {
                       style={{
                         height: "100%",
                         width: `${Math.min(100, Math.max(0, cap.pctUsed))}%`,
-                        background: "#f5f6fa",
+                        background: "#007ffd",
                         borderRadius: 999,
                       }}
                     />
@@ -593,8 +593,8 @@ export function App() {
             height: 96,
             gap: 12,
             borderRadius: 999,
-            background: "#f5f6fa",
-            color: "#111827",
+            background: "#007ffd",
+            color: "#ffffff",
             fontSize: 31,
             fontWeight: 600,
             marginTop: 20,

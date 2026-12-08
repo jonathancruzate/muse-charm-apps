@@ -1,9 +1,9 @@
 // Mail (Charm App): a native Charm glance app for physical mail.
 //
 // Glance: hero count of waiting packages, the two newest pickups as neutral-grey
-// pill rows, a one-tap Pickup QR row, a white View all pill, and a white
+// pill rows, a one-tap Pickup QR row, a Muse blue View all pill, and a Muse blue
 // "Ask Muse to add a pickup" pill. Pickup detail sheet: large QR on a
-// pure-white tile, PIN, a white "Mark picked up" pill, and a grey Close
+// pure-white tile, PIN, a Muse blue "Mark picked up" pill, and a grey Close
 // pill. Picked-up pickups move to a dimmed Picked up section with an
 // undo. Full list (View all): every waiting pickup (with its own Ask
 // Muse pill at the end of the section), in-transit packages, mail
@@ -18,7 +18,8 @@
 // delivery from the live mail sources and add it via addPickup.
 //
 // Design: local-charm-design skill. Page ground true black #000000, main
-// rows neutral grey #2c2c2c, action pills white, Close grey, neutral icons,
+// rows neutral grey #2c2c2c, action pills Muse blue #007FFD with
+// white labels/icons, Close grey, neutral icons,
 // 48px top inset, nothing below 18px text, primary pills 96px.
 
 import { useState } from "react";
@@ -198,7 +199,7 @@ function PickupRow({
   );
 }
 
-// The white Ask Muse pill: one tap records the add-a-pickup handoff;
+// The Muse blue Ask Muse pill: one tap records the add-a-pickup handoff;
 // once sent it confirms in place and disables so it can't double-fire.
 function AskMusePill({
   sent,
@@ -234,8 +235,8 @@ function AskMusePill({
           sent ? "Muse is on it, check chat" : "Ask Muse to add a pickup"
         }
         style={{
-          background: "#f5f6fa",
-          color: "#14181f",
+          background: "#007FFD",
+          color: "#ffffff",
           border: "none",
           borderRadius: 999,
           minHeight: 96,
@@ -251,9 +252,9 @@ function AskMusePill({
         }}
       >
         {sent ? (
-          <Check size={32} color="#14181f" />
+          <Check size={32} color="#ffffff" />
         ) : (
-          <Sparkles size={30} color="#14181f" />
+          <Sparkles size={30} color="#ffffff" />
         )}
         {sent
           ? "Muse is on it, check chat"
@@ -360,8 +361,8 @@ export function App() {
               type="button"
               onClick={() => state.refetch()}
               style={{
-                background: "#f5f6fa",
-                color: "#14181f",
+                background: "#007FFD",
+                color: "#ffffff",
                 border: "none",
                 borderRadius: 999,
                 minHeight: 96,
@@ -450,8 +451,8 @@ export function App() {
               type="button"
               onClick={() => setView("all")}
               style={{
-                background: "#f5f6fa",
-                color: "#14181f",
+                background: "#007FFD",
+                color: "#ffffff",
                 border: "none",
                 borderRadius: 999,
                 minHeight: 96,
@@ -845,8 +846,8 @@ function PickupSheet({
             onClick={onUndo}
             disabled={marking}
             style={{
-              background: "#f5f6fa",
-              color: "#14181f",
+              background: "#007FFD",
+              color: "#ffffff",
               border: "none",
               borderRadius: 999,
               minHeight: 96,
@@ -861,7 +862,7 @@ function PickupSheet({
               opacity: marking ? 0.6 : 1,
             }}
           >
-            <Undo2 size={32} color="#14181f" />
+            <Undo2 size={32} color="#ffffff" />
             {marking ? "Saving…" : "Not picked up"}
           </button>
         ) : (
@@ -870,8 +871,8 @@ function PickupSheet({
             onClick={onMarkPickedUp}
             disabled={marking}
             style={{
-              background: "#f5f6fa",
-              color: "#14181f",
+              background: "#007FFD",
+              color: "#ffffff",
               border: "none",
               borderRadius: 999,
               minHeight: 96,
@@ -886,7 +887,7 @@ function PickupSheet({
               opacity: marking ? 0.6 : 1,
             }}
           >
-            <Check size={32} color="#14181f" />
+            <Check size={32} color="#ffffff" />
             {marking ? "Saving…" : "Mark picked up"}
           </button>
         )}

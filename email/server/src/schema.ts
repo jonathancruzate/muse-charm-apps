@@ -79,6 +79,9 @@ export const agentRequests = sqliteTable("agent_requests", {
   mailbox: text("mailbox").notNull(),
   excerpt: text("excerpt").notNull(),
   draftText: text("draft_text"),
+  intent: text("intent", { enum: ["discuss", "edit", "send"] })
+    .notNull()
+    .default("discuss"),
   hasAttachment: integer("has_attachment", { mode: "boolean" })
     .notNull()
     .default(false),

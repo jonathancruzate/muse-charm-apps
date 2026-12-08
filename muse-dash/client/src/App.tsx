@@ -1,10 +1,10 @@
 // Muse Dash (Charm App): a native-scale glance app over the Dash payload
 // served by this artifact's own actions (getState). Design per the Create
-// Charm Apps skill: true-black OLED ground, neutral-grey main rows, white
+// Charm Apps skill: true-black OLED ground, neutral-grey main rows, Muse blue
 // action pills, grey Close pills, neutral icons, no tints, 48px top inset,
 // hero numeral ~104px, headlines 30px, body 27px, floor 22px, rows ~112px,
 // primary pills ~96px. First screen fits without scroll: the needs-you
-// count, the top 2 needs-you items, and one white Review pill.
+// count, the top 2 needs-you items, and one Muse blue Review pill.
 
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -40,8 +40,8 @@ const SLATE = "#2c2c2c";
 const INK = "#f5f6fa";
 const INK_DIM = "#b9bec6";
 const PAGE_DIM = "#9aa0a8";
-const PILL_BG = "#f5f6fa";
-const PILL_FG = "#14161a";
+const PILL_BG = "var(--accent)";
+const PILL_FG = "var(--on-accent)";
 const CLOSE_BG = "#5a5e66";
 const CLOSE_FG = "#f2f3f5";
 
@@ -119,7 +119,7 @@ function ItemRow({
   );
 }
 
-function WhitePill({
+function ActionPill({
   label,
   onClick,
   icon,
@@ -205,7 +205,7 @@ function ContinueWithClaude({
 
   if (phase === "sent") {
     return (
-      <WhitePill
+      <ActionPill
         label="Muse is on it"
         disabled
         icon={<Check size={32} strokeWidth={2.6} color="currentColor" />}
@@ -214,7 +214,7 @@ function ContinueWithClaude({
   }
   return (
     <div className="flex w-full flex-col gap-3">
-      <WhitePill
+      <ActionPill
         label={phase === "sending" ? "Sending…" : "Continue with Muse"}
         dim={phase === "sending"}
         disabled={phase === "sending"}
@@ -400,7 +400,7 @@ function Home({
             This wrapper's extra 4px inline inset is the one targeted
             fix; every other element cleared the clip with room. */}
         <div className="mt-auto" style={{ paddingTop: 24, paddingInline: 4 }}>
-          <WhitePill label="Review" onClick={onReview} />
+          <ActionPill label="Review" onClick={onReview} />
         </div>
       </section>
 
@@ -604,7 +604,7 @@ export function App() {
           style={{ paddingTop: 48 }}
         >
           <p style={{ fontSize: 27, color: INK }}>Could not load your dash.</p>
-          <WhitePill label="Try again" onClick={() => void stateQuery.refetch()} />
+          <ActionPill label="Try again" onClick={() => void stateQuery.refetch()} />
         </div>
       ) : !stateQuery.data.state ? (
         <div

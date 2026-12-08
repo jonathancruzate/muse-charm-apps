@@ -38,9 +38,8 @@ Every app in this repo follows the same Charm design system:
 - **OLED true black.** The page background is `#000000` in every scheme.
   Only rows, cards, and pills carry fills.
 - **Three pill tiers.** Main rows are neutral grey (`#2c2c2c`) with near-white
-  text; action pills are white with dark text; dismiss/Close pills are a
-  medium neutral grey with light text. Icons stay neutral — the device theme
-  color belongs to the device, not the app.
+  text; action pills are Muse blue (`#007FFD`) with white label and icon;
+  dismiss/Close pills are a medium neutral grey with light text.
 - **Self-contained.** Nothing external opens from a Charm app: no deep links
   out, no external embeds, no runtime fetches, no exceptions. Data is
   embedded or served by the app's own server actions; maps are drawn
@@ -59,6 +58,14 @@ fires an agent task carrying the conversation context, so your Muse picks the
 thread up in chat and discusses the draft with you. A polling backstop
 (`listAgentRequests` / `markAgentRequestHandled`) guarantees the request is
 never lost or double-posted. See the per-app READMEs for the full contract.
+
+In Messages and Email, the handoff carries a draft mode. The read view's
+draft is editable in place, and three pills offer **Continue with Muse**
+(review the staged draft together), **Edit draft with Muse** (revise it
+together in chat; the approved final text is saved back to the app), and
+**Send draft with Muse** (the agent shows the exact final text in chat and
+sends it on the conversation's own channel only after you confirm it there).
+Nothing is ever sent from the app itself.
 
 ## Using a template
 

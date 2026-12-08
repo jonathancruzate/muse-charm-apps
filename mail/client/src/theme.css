@@ -13,7 +13,8 @@
   --text: #f2f5fa;
   --dim: #a7b0c0;
   --border: #2c2c2c;
-  --accent: #f5f6fa;
+  --accent: #007FFD;
+  --on-accent: #ffffff;
   --radius: 28px;
   --space-surface: var(--surface);
   --space-surface-alt: var(--surface);

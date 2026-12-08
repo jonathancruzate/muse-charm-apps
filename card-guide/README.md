@@ -25,7 +25,7 @@ the full picture:
   whole dataset through the `updateGuide` action. See Server actions.
 
 The design is a Charm app: OLED true-black page, large neutral-grey rows,
-white action pills, and a grey Close pill on detail views. Tapping any
+Muse blue (#007FFD) action pills, and a grey Close pill on detail views. Tapping any
 row opens its detail view. A small widget view shows the top glance
 picks.
 
