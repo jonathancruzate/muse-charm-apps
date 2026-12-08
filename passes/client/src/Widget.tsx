@@ -31,7 +31,7 @@ export function Widget() {
       data-widget-size={widgetSize ?? "small"}
     >
       {passesQuery.isPending ? (
-        <p style={{ fontSize: 18, color: "#a7b2c6" }}>Loading…</p>
+        <p style={{ fontSize: 18, color: "#b9bec6" }}>Loading…</p>
       ) : next ? (
         <>
           <p
@@ -39,7 +39,7 @@ export function Widget() {
               fontSize: 14,
               fontWeight: 600,
               letterSpacing: "0.08em",
-              color: "#a7b2c6",
+              color: "#b9bec6",
             }}
           >
             NEXT PASS
@@ -63,7 +63,7 @@ export function Widget() {
             style={{
               marginTop: 4,
               fontSize: 15,
-              color: "#a7b2c6",
+              color: "#b9bec6",
               maxWidth: "100%",
               overflow: "hidden",
             }}
@@ -76,7 +76,7 @@ export function Widget() {
       ) : (
         <>
           <p style={{ fontSize: 40, fontWeight: 700, lineHeight: 1 }}>0</p>
-          <p style={{ marginTop: 6, fontSize: 16, color: "#a7b2c6" }}>
+          <p style={{ marginTop: 6, fontSize: 16, color: "#b9bec6" }}>
             No passes coming up
           </p>
         </>

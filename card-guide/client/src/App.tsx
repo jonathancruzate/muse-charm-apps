@@ -125,8 +125,8 @@ function IconChip({ Icon }: { Icon: ComponentType<LucideProps> }) {
       style={{
         width: 52,
         height: 52,
-        background: "rgba(255,255,255,0.12)",
-        color: "#f5f6fa",
+        background: "#1c1c1c",
+        color: "#8f9191",
       }}
     >
       <Icon size={28} strokeWidth={2} />
@@ -154,7 +154,7 @@ function SlateRow({
         gap: 14,
         padding: "18px",
         borderRadius: 26,
-        background: "#2c3a52",
+        background: "#2c2c2c",
         color: "#f5f6fa",
       }}
     >
@@ -192,7 +192,7 @@ function RowText({
         {title}
       </span>
       {sub ? (
-        <span className="block" style={{ fontSize: 22, lineHeight: 1.35, color: "#b8c0cf" }}>
+        <span className="block" style={{ fontSize: 22, lineHeight: 1.35, color: "#b9bec6" }}>
           {sub}
         </span>
       ) : null}
@@ -331,12 +331,12 @@ export function App() {
               <div
                 key={row.label}
                 style={{
-                  background: "#2c3a52",
+                  background: "#2c2c2c",
                   borderRadius: 26,
                   padding: "20px 22px",
                 }}
               >
-                <p style={{ fontSize: 22, color: "#b8c0cf", lineHeight: 1.35 }}>{row.label}</p>
+                <p style={{ fontSize: 22, color: "#b9bec6", lineHeight: 1.35 }}>{row.label}</p>
                 <p style={{ fontSize: 27, lineHeight: 1.35, marginTop: 4 }}>{row.value}</p>
               </div>
             ))}
@@ -509,7 +509,7 @@ export function App() {
               </span>
               <span className="shrink-0 font-bold" style={{ fontSize: 27, lineHeight: 1.2 }}>
                 {cap.usedLabel}
-                <span className="block font-semibold" style={{ fontSize: 22, color: "#b8c0cf" }}>
+                <span className="block font-semibold" style={{ fontSize: 22, color: "#b9bec6" }}>
                   of {cap.capLabel}
                 </span>
               </span>
@@ -546,7 +546,7 @@ export function App() {
               <RowText title={partner.name} sub={partner.meta} />
               <span className="shrink-0 font-bold" style={{ fontSize: 27, lineHeight: 1.2 }}>
                 {partner.valueLabel}
-                <span className="block font-semibold" style={{ fontSize: 22, color: "#b8c0cf" }}>
+                <span className="block font-semibold" style={{ fontSize: 22, color: "#b9bec6" }}>
                   {partner.valueSub}
                 </span>
               </span>
@@ -571,7 +571,7 @@ export function App() {
           ))}
         </div>
 
-        <p style={{ fontSize: 22, color: "#b8c0cf", lineHeight: 1.4, marginTop: 32 }}>
+        <p style={{ fontSize: 22, color: "#b9bec6", lineHeight: 1.4, marginTop: 32 }}>
           Data as of {meta.dataAsOf} · {meta.periodLabel} · {meta.missedTotal} missed
         </p>
 

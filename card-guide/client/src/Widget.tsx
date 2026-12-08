@@ -39,7 +39,7 @@ export function Widget() {
             key={cat.id}
             className="flex items-center justify-between"
             style={{
-              background: "#2c3a52",
+              background: "#2c2c2c",
               borderRadius: 16,
               padding: "10px 12px",
               gap: 8,
@@ -49,7 +49,7 @@ export function Widget() {
               <span className="block font-semibold" style={{ fontSize: 15, lineHeight: 1.25 }}>
                 {cat.name}
               </span>
-              <span className="block" style={{ fontSize: 14, color: "#b8c0cf", lineHeight: 1.25 }}>
+              <span className="block" style={{ fontSize: 14, color: "#b9bec6", lineHeight: 1.25 }}>
                 {GLANCE_CARD_LABEL[cat.name] ?? cat.cardRef}
               </span>
             </span>

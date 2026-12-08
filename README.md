@@ -37,7 +37,7 @@ Every app in this repo follows the same Charm design system:
   targets. No hover-only actions.
 - **OLED true black.** The page background is `#000000` in every scheme.
   Only rows, cards, and pills carry fills.
-- **Three pill tiers.** Main rows are slate blue (`#2c3a52`) with near-white
+- **Three pill tiers.** Main rows are neutral grey (`#2c2c2c`) with near-white
   text; action pills are white with dark text; dismiss/Close pills are a
   medium neutral grey with light text. Icons stay neutral — the device theme
   color belongs to the device, not the app.

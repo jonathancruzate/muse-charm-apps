@@ -1,6 +1,6 @@
 // Mail (Charm App): a native Charm glance app for physical mail.
 //
-// Glance: hero count of waiting packages, the two newest pickups as slate
+// Glance: hero count of waiting packages, the two newest pickups as neutral-grey
 // pill rows, a one-tap Pickup QR row, a white View all pill, and a white
 // "Ask Muse to add a pickup" pill. Pickup detail sheet: large QR on a
 // pure-white tile, PIN, a white "Mark picked up" pill, and a grey Close
@@ -18,7 +18,7 @@
 // delivery from the live mail sources and add it via addPickup.
 //
 // Design: local-charm-design skill. Page ground true black #000000, main
-// rows slate blue #2c3a52, action pills white, Close grey, neutral icons,
+// rows neutral grey #2c2c2c, action pills white, Close grey, neutral icons,
 // 48px top inset, nothing below 18px text, primary pills 96px.
 
 import { useState } from "react";
@@ -134,7 +134,7 @@ function PickupQrTile({
 }
 
 const rowStyle: React.CSSProperties = {
-  background: "#2c3a52",
+  background: "#2c2c2c",
   color: "#f2f5fa",
   borderRadius: 28,
   width: "100%",
@@ -169,7 +169,7 @@ function PickupRow({
       onClick={() => onOpen(pickup)}
       aria-label={`Pickup details, ${pickupTitle(pickup)}, PIN ${pickup.pin}`}
     >
-      <Package size={34} color="#f2f5fa" style={{ flexShrink: 0 }} />
+      <Package size={34} color="#8f9191" style={{ flexShrink: 0 }} />
       <span style={{ flex: 1, minWidth: 0 }}>
         <span
           style={{
@@ -185,7 +185,7 @@ function PickupRow({
           style={{
             display: "block",
             fontSize: 20,
-            color: "#c3ccd9",
+            color: "#b9bec6",
             lineHeight: 1.35,
           }}
         >
@@ -193,7 +193,7 @@ function PickupRow({
           {fmtDay(pickup.deliveredAt)}
         </span>
       </span>
-      <ChevronRight size={30} color="#c3ccd9" style={{ flexShrink: 0 }} />
+      <ChevronRight size={30} color="#b9bec6" style={{ flexShrink: 0 }} />
     </button>
   );
 }
@@ -385,7 +385,7 @@ export function App() {
               >
                 {data.waitingPackages}
               </div>
-              <div style={{ fontSize: 27, color: "#c3ccd9", marginTop: 6 }}>
+              <div style={{ fontSize: 27, color: "#b9bec6", marginTop: 6 }}>
                 {data.waitingPackages === 1
                   ? "package waiting"
                   : "packages waiting"}
@@ -414,7 +414,7 @@ export function App() {
                   onClick={() => setQrPickupId(newest.id)}
                   aria-label="Show pickup QR code"
                 >
-                  <QrCode size={34} color="#f2f5fa" style={{ flexShrink: 0 }} />
+                  <QrCode size={34} color="#8f9191" style={{ flexShrink: 0 }} />
                   <span style={{ flex: 1, minWidth: 0 }}>
                     <span
                       style={{
@@ -430,7 +430,7 @@ export function App() {
                       style={{
                         display: "block",
                         fontSize: 20,
-                        color: "#c3ccd9",
+                        color: "#b9bec6",
                         lineHeight: 1.35,
                       }}
                     >
@@ -439,7 +439,7 @@ export function App() {
                   </span>
                   <ChevronRight
                     size={30}
-                    color="#c3ccd9"
+                    color="#b9bec6"
                     style={{ flexShrink: 0 }}
                   />
                 </button>
@@ -513,7 +513,7 @@ export function App() {
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               {data.transit.map((t) => (
                 <div key={t.id} style={{ ...rowStyle, cursor: "default" }}>
-                  <Truck size={34} color="#f2f5fa" style={{ flexShrink: 0 }} />
+                  <Truck size={34} color="#8f9191" style={{ flexShrink: 0 }} />
                   <span style={{ flex: 1, minWidth: 0 }}>
                     <span
                       style={{
@@ -529,7 +529,7 @@ export function App() {
                       style={{
                         display: "block",
                         fontSize: 20,
-                        color: "#c3ccd9",
+                        color: "#b9bec6",
                         lineHeight: 1.35,
                       }}
                     >
@@ -551,7 +551,7 @@ export function App() {
                 <div key={d.id} style={{ ...rowStyle, cursor: "default" }}>
                   <MailIcon
                     size={34}
-                    color="#f2f5fa"
+                    color="#8f9191"
                     style={{ flexShrink: 0 }}
                   />
                   <span style={{ flex: 1, minWidth: 0 }}>
@@ -569,7 +569,7 @@ export function App() {
                       style={{
                         display: "block",
                         fontSize: 20,
-                        color: "#c3ccd9",
+                        color: "#b9bec6",
                         lineHeight: 1.35,
                       }}
                     >
@@ -587,7 +587,7 @@ export function App() {
                 <div key={r.id} style={{ ...rowStyle, cursor: "default" }}>
                   <RotateCcw
                     size={34}
-                    color="#f2f5fa"
+                    color="#8f9191"
                     style={{ flexShrink: 0 }}
                   />
                   <span style={{ flex: 1, minWidth: 0 }}>
@@ -605,7 +605,7 @@ export function App() {
                       style={{
                         display: "block",
                         fontSize: 20,
-                        color: "#c3ccd9",
+                        color: "#b9bec6",
                         lineHeight: 1.35,
                       }}
                     >
@@ -725,7 +725,7 @@ function PickedUpList({
           onClick={() => onOpen(p)}
           aria-label={`Picked up, ${pickupTitle(p)}, tap for options`}
         >
-          <PackageCheck size={34} color="#f2f5fa" style={{ flexShrink: 0 }} />
+          <PackageCheck size={34} color="#8f9191" style={{ flexShrink: 0 }} />
           <span style={{ flex: 1, minWidth: 0 }}>
             <span
               style={{
@@ -741,14 +741,14 @@ function PickedUpList({
               style={{
                 display: "block",
                 fontSize: 20,
-                color: "#c3ccd9",
+                color: "#b9bec6",
                 lineHeight: 1.35,
               }}
             >
               {p.pickedUpAt ? fmtDayTime(p.pickedUpAt) : ""}
             </span>
           </span>
-          <ChevronRight size={30} color="#c3ccd9" style={{ flexShrink: 0 }} />
+          <ChevronRight size={30} color="#b9bec6" style={{ flexShrink: 0 }} />
         </button>
       ))}
     </div>
@@ -806,7 +806,7 @@ function PickupSheet({
         >
           {pickupTitle(pickup)}
         </h2>
-        <p style={{ fontSize: 22, color: "#c3ccd9", margin: "0 0 20px 14px" }}>
+        <p style={{ fontSize: 22, color: "#b9bec6", margin: "0 0 20px 14px" }}>
           {pickup.packageCount}{" "}
           {pickup.packageCount === 1 ? "package" : "packages"} ·{" "}
           {pickup.locations} · {fmtDay(pickup.deliveredAt)}

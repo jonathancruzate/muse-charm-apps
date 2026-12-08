@@ -1,6 +1,6 @@
 // Widget views for Muse Dash (Charm App): glanceable, no scroll, no forms.
 // Small/watch: the needs-you count alone. Medium: count plus the top
-// needs-you item. Large: count, the top 2 needs-you items as slate rows,
+// needs-you item. Large: count, the top 2 needs-you items as neutral-grey rows,
 // and the other status counts. Ground is true black like the app.
 
 import { useQuery } from "@tanstack/react-query";
@@ -8,9 +8,9 @@ import { api } from "./api";
 import { needsYouItems, statusCounts } from "./dash";
 import { widgetId, widgetSize } from "./spaceTarget";
 
-const SLATE = "#2c3a52";
-const INK = "#f2f4f8";
-const INK_DIM = "#b9c2d0";
+const SLATE = "#2c2c2c";
+const INK = "#f5f6fa";
+const INK_DIM = "#b9bec6";
 const PAGE_DIM = "#9aa0a8";
 
 export function Widget() {

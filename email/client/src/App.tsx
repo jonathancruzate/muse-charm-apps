@@ -275,7 +275,7 @@ function ThreadRow({
             color: "var(--dim)",
           }}
         >
-          <Paperclip size={20} aria-hidden />
+          <Paperclip size={20} color="var(--row-icon)" aria-hidden />
           Has attachment
         </span>
       )}
@@ -771,7 +771,7 @@ function ReadView({
                       color: "var(--dim)",
                     }}
                   >
-                    <Paperclip size={20} aria-hidden />
+                    <Paperclip size={20} color="var(--row-icon)" aria-hidden />
                     Has attachment
                   </p>
                 )}

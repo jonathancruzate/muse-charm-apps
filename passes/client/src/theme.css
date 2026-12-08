@@ -1,6 +1,6 @@
 /* Passes (Charm App) theme: dark-first on true black, per the Charm
-   design system. Main rows are slate blue (#2c3a52, the Email app
-   row standard); action pills are true neutral near-white
+   design system. Main rows are neutral grey (#2c2c2c, the Charm's
+   own Reset row standard); action pills are true neutral near-white
    (#f5f6fa, no pink or lavender tint) with dark neutral
    foreground, dismiss pills are medium neutral grey with light
    neutral foreground, and all icons stay neutral. System font
@@ -35,11 +35,11 @@
      pages that do not declare a scheme, so declare dark only. */
   color-scheme: dark only;
   --bg: #000000;
-  --surface: #2c3a52;
-  --surface-dim: #171f2e;
+  --surface: #2c2c2c;
+  --surface-dim: #1c1c1c;
   --text: #f5f6fa;
-  --dim: #a7b2c6;
-  --border: #2c3a52;
+  --dim: #b9bec6;
+  --border: #1c1c1c;
   --accent: #f5f6fa;
   --primary: #f5f6fa;
   --primary-text: #0b0e14;

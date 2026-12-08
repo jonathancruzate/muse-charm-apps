@@ -29,10 +29,10 @@
   /* Charm OLED rule: the page ground is true black in every scheme;
      only rows, cards, and pills carry fills. */
   --bg: #000000;
-  --surface: #2c3a52;
+  --surface: #2c2c2c;
   --text: #f5f6fa;
-  --dim: #b8c0cf;
-  --border: #2c3a52;
+  --dim: #b9bec6;
+  --border: #2c2c2c;
   --accent: #f5f6fa;
   --radius: 26px;
   --space-surface: var(--surface);

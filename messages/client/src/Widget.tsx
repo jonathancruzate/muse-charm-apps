@@ -21,7 +21,7 @@ export function Widget() {
       <p style={{ fontSize: 44, fontWeight: 700, lineHeight: 1 }}>
         {NEEDS_REPLY.length}
       </p>
-      <p style={{ marginTop: 4, fontSize: 16, color: "#a7b2c6" }}>
+      <p style={{ marginTop: 4, fontSize: 16, color: "#b9bec6" }}>
         need a reply
       </p>
       {top ? (

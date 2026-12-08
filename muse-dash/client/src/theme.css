@@ -1,7 +1,7 @@
 /* Muse Dash (Charm App) theme.
    Native Charm app per the Create Charm Apps skill: the page ground is
    true black #000000 in every scheme (the Charm is OLED; only rows, cards,
-   and pills carry fills), main rows are slate blue #2c3a52, action pills
+   and pills carry fills), main rows are neutral grey #2c2c2c, action pills
    are true-neutral white, Close pills are medium grey, icons neutral, and
    no pink or lavender tints anywhere.
    Device geometry (jdtimothy/muse-charm-apps-demo, measured): viewport
@@ -40,10 +40,10 @@
 :root {
   color-scheme: dark only;
   --bg: #000000;
-  --surface: #2c3a52;
-  --text: #f2f4f8;
+  --surface: #2c2c2c;
+  --text: #f5f6fa;
   --dim: #9aa0a8;
-  --border: #2c3a52;
+  --border: #2c2c2c;
   --accent: #f5f6fa;
   --radius: 28px;
   --space-surface: var(--surface);

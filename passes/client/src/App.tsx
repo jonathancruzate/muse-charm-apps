@@ -328,9 +328,9 @@ function PassRow({
         }}
       >
         {pass.usedAt ? (
-          <Check size={30} color="var(--accent)" />
+          <Check size={30} color="#8f9191" />
         ) : (
-          <Ticket size={30} color="var(--accent)" />
+          <Ticket size={30} color="#8f9191" />
         )}
       </span>
       <span style={{ minWidth: 0 }}>

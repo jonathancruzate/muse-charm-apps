@@ -4,11 +4,13 @@
    Measured device: 480x480 viewport, 144px squircle corners,
    camera keep-clear x 176-304 / y 0-64 — layout keeps the
    fleet-verified 48px top inset and 24px sides inside that.
-   Slate-blue pill rows; two button tiers per the final pill
-   mapping: action pills are white (true neutral near-white,
-   dark neutral label/icon), Close/dismiss pills are medium
-   neutral grey (light neutral label/icon). Icons stay neutral
-   in both tiers. No pink, magenta, or lavender tints anywhere.
+   Neutral grey pill rows (#2c2c2c, pressed/derived #3d3d3d,
+   row icons #8f9191, secondary text #b9bec6) replacing slate
+   blue; two button tiers per the final pill mapping: action
+   pills are white (true neutral near-white, dark neutral
+   label/icon), Close/dismiss pills are medium neutral grey
+   (light neutral label/icon). Icons stay neutral in both
+   tiers. No pink, magenta, or lavender tints anywhere.
    System font throughout; largest headers are system semibold
    at the Charm scale. */
 @import "tailwindcss";
@@ -38,11 +40,12 @@
 :root {
   color-scheme: dark only;
   --bg: #000000;
-  --surface: #2c3a52;
-  --surface-dim: #171f2e;
+  --surface: #2c2c2c;
+  --surface-dim: #1c1c1c;
+  --row-icon: #8f9191;
   --text: #f5f6fa;
-  --dim: #a7b2c6;
-  --border: #2c3a52;
+  --dim: #b9bec6;
+  --border: #2c2c2c;
   /* Neutral near-white only: no pink/magenta/lavender tints.
      The unread dot and empty-state glyph use this neutral so
      no tinted accent fill appears anywhere in the app. */

@@ -2,8 +2,9 @@
    OLED true black page background (#000000) in every scheme, per
    the Charm design skill's OLED rule (2026-12-07): the page ground
    is always true black; only rows, cards, and pills carry fills.
-   Main list rows (trip rows, step rows) are slate blue #2c3a52 with
-   light near-white text (the Email (Charm App) row treatment);
+   Main list rows (trip rows, step rows) are the fully neutral
+   grey #2c2c2c of the Charm's own Reset screen rows, with light
+   near-white text and row icons in muted icon grey #8f9191;
    cards keep their dark neutral fill (#1c1c1c) on the black ground;
    action pills stay white (pale near-white, dark neutral label),
    Close/dismiss pills stay medium neutral grey. No pink, magenta,
@@ -54,10 +55,12 @@
   --primary-text: #141519;
   --dismiss: #6e6e6e;
   --dismiss-text: #f5f5f5;
-  --row: #2c3a52;
-  --row-alt: #3d4f6d;
+  --row: #2c2c2c;
+  --row-alt: #3d3d3d;
   --row-text: #f5f5f5;
-  --row-dim: #a7b2c6;
+  --row-dim: #b9bec6;
+  --row-icon: #8f9191;
+  --row-chip: #1c1c1c;
   --radius: 28px;
   --space-surface: var(--surface);
   --space-surface-alt: var(--pill);
@@ -79,10 +82,12 @@
     --primary-text: #141519;
     --dismiss: #6e6e6e;
     --dismiss-text: #f5f5f5;
-    --row: #2c3a52;
-    --row-alt: #3d4f6d;
+    --row: #2c2c2c;
+    --row-alt: #3d3d3d;
     --row-text: #f5f5f5;
-    --row-dim: #a7b2c6;
+    --row-dim: #b9bec6;
+    --row-icon: #8f9191;
+    --row-chip: #1c1c1c;
   }
 }
 

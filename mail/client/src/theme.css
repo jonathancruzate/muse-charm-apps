@@ -9,10 +9,10 @@
 :root {
   color-scheme: dark only;
   --bg: #000000;
-  --surface: #2c3a52;
+  --surface: #2c2c2c;
   --text: #f2f5fa;
   --dim: #a7b0c0;
-  --border: #2c3a52;
+  --border: #2c2c2c;
   --accent: #f5f6fa;
   --radius: 28px;
   --space-surface: var(--surface);

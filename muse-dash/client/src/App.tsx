@@ -1,6 +1,6 @@
 // Muse Dash (Charm App): a native-scale glance app over the Dash payload
 // served by this artifact's own actions (getState). Design per the Create
-// Charm Apps skill: true-black OLED ground, slate-blue main rows, white
+// Charm Apps skill: true-black OLED ground, neutral-grey main rows, white
 // action pills, grey Close pills, neutral icons, no tints, 48px top inset,
 // hero numeral ~104px, headlines 30px, body 27px, floor 22px, rows ~112px,
 // primary pills ~96px. First screen fits without scroll: the needs-you
@@ -36,9 +36,9 @@ type DashState,
 type ItemRef,
 } from "./dash";
 
-const SLATE = "#2c3a52";
-const INK = "#f2f4f8";
-const INK_DIM = "#b9c2d0";
+const SLATE = "#2c2c2c";
+const INK = "#f5f6fa";
+const INK_DIM = "#b9bec6";
 const PAGE_DIM = "#9aa0a8";
 const PILL_BG = "#f5f6fa";
 const PILL_FG = "#14161a";
@@ -105,7 +105,7 @@ function ItemRow({
     >
       <span
         className="grid shrink-0 place-items-center rounded-full"
-        style={{ width: 56, height: 56, background: "rgba(0,0,0,0.28)", color: INK }}
+        style={{ width: 56, height: 56, background: "#1c1c1c", color: "#8f9191" }}
       >
         <StatusIcon status={item.status} />
       </span>
@@ -413,7 +413,9 @@ function Home({
             className="flex items-center gap-4 rounded-[28px] px-5"
             style={{ background: SLATE, color: INK, minHeight: 88 }}
           >
-            <StatusIcon status={status} size={28} />
+            <span className="flex shrink-0" style={{ color: "#8f9191" }}>
+              <StatusIcon status={status} size={28} />
+            </span>
             <span style={{ fontSize: 27 }}>{STATUS_LABELS[status]}</span>
             <span className="ml-auto font-semibold" style={{ fontSize: 30 }}>
               {counts[status] ?? 0}

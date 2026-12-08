@@ -55,7 +55,7 @@ export function Widget() {
             <span
               style={{
                 fontSize: small ? 16 : big ? 20 : 17,
-                color: "#c3ccd9",
+                color: "#b9bec6",
                 whiteSpace: "nowrap",
               }}
             >
@@ -69,7 +69,7 @@ export function Widget() {
           {newest ? (
             <div
               style={{
-                background: "#2c3a52",
+                background: "#2c2c2c",
                 borderRadius: 18,
                 padding: small ? "8px 12px" : "10px 14px",
                 fontSize: small ? 14 : big ? 18 : 15,
@@ -91,7 +91,7 @@ export function Widget() {
               <span
                 style={{
                   display: "block",
-                  color: "#c3ccd9",
+                  color: "#b9bec6",
                   whiteSpace: "nowrap",
                   overflow: "hidden",
                   textOverflow: "ellipsis",
@@ -105,7 +105,7 @@ export function Widget() {
               </span>
             </div>
           ) : (
-            <p style={{ fontSize: big ? 18 : 15, color: "#c3ccd9" }}>
+            <p style={{ fontSize: big ? 18 : 15, color: "#b9bec6" }}>
               Nothing waiting
             </p>
           )}

@@ -24,7 +24,7 @@ the full picture:
   (durable agent request + instant agent task), which rewrites the
   whole dataset through the `updateGuide` action. See Server actions.
 
-The design is a Charm app: OLED true-black page, large slate rows,
+The design is a Charm app: OLED true-black page, large neutral-grey rows,
 white action pills, and a grey Close pill on detail views. Tapping any
 row opens its detail view. A small widget view shows the top glance
 picks.

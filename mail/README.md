@@ -39,7 +39,7 @@ below.
   newest pickup's PIN.
 
 The design targets the Muse Charm: true-black (`#000000`) page ground,
-slate-blue rows, white action pills, large type and tap targets, no title
+neutral-grey rows, white action pills, large type and tap targets, no title
 header inside the content.
 
 ## How it works

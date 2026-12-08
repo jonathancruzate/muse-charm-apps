@@ -1,7 +1,8 @@
 /* Messages (Charm App) theme: dark-first on true black, per the
-   Charm design system. Main list rows are slate blue (#2c3a52,
-   the Email (Charm App) row treatment) with light near-white
-   text; pale neutral near-white action pills (See all
+   Charm design system. Main list rows are the fully neutral
+   Muse-image grey (#2c2c2c, the Reset screen rows in the official
+   Muse image) with light near-white text and muted icon grey
+   (#8f9191) for generic row icons; pale neutral near-white action pills (See all
    conversations, Continue with Muse, the native Allow shade,
    dark neutral label), and a medium neutral grey dismiss pill
    for Close (#6e6e6e, the native Deny grey, same token Maps
@@ -39,11 +40,11 @@
      declaration for every Charm app. */
   color-scheme: dark only;
   --bg: #000000;
-  --surface: #2c3a52;
-  --surface-dim: #171f2e;
+  --surface: #2c2c2c;
+  --surface-dim: #1c1c1c;
   --text: #f5f6fa;
-  --dim: #a7b2c6;
-  --border: #2c3a52;
+  --dim: #b9bec6;
+  --border: #2c2c2c;
   --accent: #f5f6fa;
   --primary: #f2eee6;
   --primary-text: #17171c;

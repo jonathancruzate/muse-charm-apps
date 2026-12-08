@@ -31,7 +31,7 @@ button. That records a durable handoff request server-side first, then asks
 the agent to open the discussion in chat (see "Continue with Muse handoffs"
 below).
 
-Design notes: true-black OLED background, slate-blue rows, white action
+Design notes: true-black OLED background, neutral-grey rows, white action
 pills, large type (hero numeral about 104px, body about 27px, nothing below
 22px in the app), and a 48px top inset, sized for the Charm's glanceable
 surface.

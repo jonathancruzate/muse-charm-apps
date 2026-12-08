@@ -161,7 +161,7 @@ function TransitSchematic({ trip }: { trip: Trip }) {
           const y = top + i * rowH;
           const isFirst = i === 0;
           const isLast = i === steps.length - 1;
-          const fill = isLast ? "#f5f5f5" : s.kind === "transit" ? "#2dd4bf" : "#3d4f6d";
+          const fill = isLast ? "#f5f5f5" : s.kind === "transit" ? "#2dd4bf" : "#3d3d3d";
           const textFill = isLast ? "#141519" : "#f5f5f5";
           return (
             <g key={i}>
@@ -172,12 +172,12 @@ function TransitSchematic({ trip }: { trip: Trip }) {
               <text x={cx + 26} y={y - 2} fontSize="15" fontWeight="600" fill="#f2f2f2">
                 {truncate(s.instruction, 30)}
               </text>
-              <text x={cx + 26} y={y + 16} fontSize="12" fill="#a7b2c6">
+              <text x={cx + 26} y={y + 16} fontSize="12" fill="#b9bec6">
                 {truncate(s.detail, 36)}
               </text>
               {s.kind === "transit" ? (
                 <g>
-                  <rect x={cx + 26} y={y + 22} width="52" height="16" rx="8" fill="#2c3a52" />
+                  <rect x={cx + 26} y={y + 22} width="52" height="16" rx="8" fill="#2c2c2c" />
                   <text x={cx + 52} y={y + 34} textAnchor="middle" fontSize="10" fontWeight="700" fill="#f5f5f5">
                     TRAIN
                   </text>
@@ -269,7 +269,7 @@ function WalkSchematic({ trip }: { trip: Trip }) {
         style={{ display: "block", background: "#111418", borderRadius: 16 }}
       >
         <path d={d} fill="none" stroke="#2dd4bf" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" opacity="0.95" />
-        <circle cx={startPt.x} cy={startPt.y} r="10" fill="#3d4f6d" stroke="#f5f5f5" strokeWidth="2" />
+        <circle cx={startPt.x} cy={startPt.y} r="10" fill="#3d3d3d" stroke="#f5f5f5" strokeWidth="2" />
         <circle cx={endPt.x} cy={endPt.y} r="10" fill="#f5f5f5" stroke="#000000" strokeWidth="2" />
         <text x={startPt.x} y={Math.max(14, startPt.y - 16)} textAnchor="middle" fontSize="12" fontWeight="700" fill="#f2f2f2">
           {truncate(trip.originLabel, 14)}
@@ -419,7 +419,7 @@ export function App() {
                       onClick={() => setSelectedSlug(trip.slug)}
                       className="flex min-w-0 flex-1 items-center gap-4 text-left"
                     >
-                      <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-[var(--row-alt)] text-[var(--row-text)]">
+                      <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-[var(--row-chip)] text-[var(--row-icon)]">
                         <NavArrow size={30} />
                       </span>
                       <span className="min-w-0 flex-1">
