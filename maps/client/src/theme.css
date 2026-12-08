@@ -37,8 +37,12 @@
   /* OLED: the Charm is an OLED screen, so the app is dark-only and
      the page ground is true black in BOTH schemes. The light-scheme
      block below intentionally repeats the same tokens: flipping the
-     OS to light must never bring back a grey or white page ground. */
-  color-scheme: dark;
+     OS to light must never bring back a grey or white page ground.
+     Dark lock per jdtimothy measured spec (2026-12-07): the Charm
+     has no light/auto setting and its WebView auto-darkens pages
+     that do not declare a scheme, so the scheme is locked with
+     `dark only` in both the meta tag and here. */
+  color-scheme: dark only;
   --bg: #000000;
   --surface: #1c1c1c;
   --pill: #1c1c1c;
@@ -86,6 +90,30 @@
   html, body {
     background: #000000;
   }
+  html {
+    /* Gesture reliability on the Charm (jdtimothy AGENTS.md standard
+       setup): manipulation removes the double-tap zoom delay so
+       single / double tap and long-press (~650ms) register cleanly. */
+    touch-action: manipulation;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* Standard setup on the app root itself (spec item 2): the root
+     the Charm WebView hosts carries the same gesture declarations,
+     plus user-select: none so a long-press never starts a text
+     selection. Inputs keep text selection/editing. */
+  .hatch-space-root[data-hatch-space-root],
+  .charm-root {
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .charm-root input,
+  .charm-root textarea {
+    user-select: text;
+    -webkit-user-select: text;
+  }
   button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
     min-height: 2rem;
   }
@@ -98,21 +126,32 @@
   }
 }
 
-@keyframes gps-pulse {
-  0% { transform: scale(1); opacity: 0.7; }
-  100% { transform: scale(2.6); opacity: 0; }
+/* Charm breakpoint (480px): measured geometry from
+   jdtimothy/muse-charm-apps-demo AGENTS.md + safe-zones diagram.
+   Viewport 480x480, squircle corner radius 144px, camera keep-clear
+   zone x 176-304 / y 0-64 (narrow teardrop, deepest only at centre),
+   conservative safe box inset 48px on every side. The fleet's
+   device-tuned layout (48px top inset confirmed perfect on device,
+   22px+ sides, 96px pills, 22px type floor) stands inside that
+   bound; this block only adds what the measured spec requires on
+   top of it:
+   - bottom inset raised to the 48px safe-box bound,
+   - first/last screenful elements get extra corner clearance so
+     the 144px squircle cannot clip their outer corners (corner
+     centres at 144/336; at the top inset the curve still cuts
+     ~48px in from each side, so top chrome stays centred and
+     narrow elements never hug the top corners),
+   - a clip-path preview helper for the pre-ship corner check:
+     add `charm-clip-preview` to the root element to see exactly
+     what the hardware's 144px squircle will cut. */
+@media (max-width: 480px) {
+  .charm-main {
+    padding-bottom: 48px;
+  }
+  .charm-clip-preview {
+    clip-path: inset(0 round 144px);
+  }
 }
-.gps-dot {
-  position: relative;
-}
-.gps-dot::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 9999px;
-  background: var(--accent);
-  animation: gps-pulse 1.8s ease-out infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .gps-dot::after { animation: none; }
-}
+
+/* Self-contained: the route schematic is drawn in-app from
+   stored step data. */

@@ -12,6 +12,7 @@ import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const agentRequests = sqliteTable("agent_requests", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  kind: text("kind").notNull().$defaultFn(() => "continue"),
   conversationName: text("conversation_name").notNull(),
   channel: text("channel").notNull(),
   latestMessage: text("latest_message").notNull(),

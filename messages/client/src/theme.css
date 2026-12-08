@@ -34,7 +34,10 @@
 }
 
 :root {
-  color-scheme: dark;
+  /* The Charm is locked to dark mode and its WebView auto-darkens
+     pages that do not declare a scheme; "dark only" is the standing
+     declaration for every Charm app. */
+  color-scheme: dark only;
   --bg: #000000;
   --surface: #2c3a52;
   --surface-dim: #171f2e;
@@ -54,10 +57,24 @@
   --space-accent: var(--accent);
 }
 
+/* Standard Charm app setup on the app root (from the
+   jdtimothy/muse-charm-apps-demo AGENTS.md, folded into the
+   Create Charm Apps skill): manipulation keeps taps, double
+   taps, and long-presses reliable (no double-tap zoom delay);
+   no text selection or tap highlight flash on a glance surface.
+   Context-menu blocking lives on the same root in main.tsx. */
+.hatch-space-root {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
 @layer base {
   body {
     background: var(--bg);
     color: var(--text);
+    touch-action: manipulation;
     font-family:
       system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
       sans-serif;

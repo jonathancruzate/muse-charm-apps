@@ -47,3 +47,16 @@ export const syncState = sqliteTable("sync_state", {
   lastStatus: text("last_status").notNull().default("never"),
   lastMessage: text("last_message"),
 });
+
+// Ask Muse outbox: one row per tap of "Ask Muse to add a trip".
+// Inserted before the instant agent spawn fires so the request is
+// never lost; `handled` is the single dedupe flag between the
+// instant spawn and the polling backstop.
+export const agentRequests = sqliteTable("agent_requests", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  kind: text("kind").notNull(),
+  handled: integer("handled", { mode: "boolean" }).notNull().default(false),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});

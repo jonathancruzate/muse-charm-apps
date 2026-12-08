@@ -2,10 +2,12 @@ import { useEffect, useState, type ComponentType } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 ArrowLeftRight,
+Check,
 Clapperboard,
 CreditCard,
 Gauge,
 ShoppingBasket,
+Sparkles,
 Store,
 TrendingDown,
 UtensilsCrossed,
@@ -241,10 +243,22 @@ function ClosePill({ onClose }: { onClose: () => void }) {
 export function App() {
   const queryClient = useQueryClient();
   const [view, setView] = useState<View>({ kind: "home" });
+  const [askSent, setAskSent] = useState(false);
+  const [askNotice, setAskNotice] = useState<string | null>(null);
 
   const guide = useQuery({
     queryKey: ["guide"],
     queryFn: () => api.getGuide({}),
+  });
+
+  const askMuse = useMutation({
+    mutationFn: async () => api.createAgentRequest({}),
+    onSuccess: () => {
+      setAskSent(true);
+      setAskNotice(null);
+    },
+    onError: (e) =>
+      setAskNotice(e instanceof Error ? e.message : "That did not send to Muse."),
   });
 
   const seed = useMutation({
@@ -261,7 +275,7 @@ export function App() {
 
   if (guide.isPending || (data && !data.seeded)) {
     return (
-      <div style={{ background: "#000000", minHeight: "100vh", padding: "48px 20px 32px" }}>
+      <div style={{ background: "#000000", minHeight: "100vh", padding: "48px 22px 32px" }}>
         <p style={{ fontSize: 27, color: "#f5f6fa" }}>Loading…</p>
       </div>
     );
@@ -269,7 +283,7 @@ export function App() {
 
   if (guide.error || !data || !data.meta) {
     return (
-      <div style={{ background: "#000000", minHeight: "100vh", padding: "48px 20px 32px" }}>
+      <div style={{ background: "#000000", minHeight: "100vh", padding: "48px 22px 32px" }}>
         <p style={{ fontSize: 27, color: "#f5f6fa", lineHeight: 1.4 }}>
           The guide could not be loaded.
         </p>
@@ -302,7 +316,7 @@ export function App() {
   if (view.kind === "detail") {
     const d = view.detail;
     return (
-      <div style={{ background: "#000000", minHeight: "100vh", padding: "48px 20px 32px" }}>
+      <div style={{ background: "#000000", minHeight: "100vh", padding: "48px 22px 32px" }}>
         <main>
           <h1 className="font-semibold" style={{ fontSize: 30, lineHeight: 1.3 }}>
             {d.title}
@@ -356,7 +370,7 @@ export function App() {
 
   if (view.kind === "cards") {
     return (
-      <div style={{ background: "#000000", minHeight: "100vh", padding: "48px 20px 32px" }}>
+      <div style={{ background: "#000000", minHeight: "100vh", padding: "48px 22px 32px" }}>
         <main>
           <h1 className="font-semibold" style={{ fontSize: 30, lineHeight: 1.3 }}>
             All cards
@@ -380,7 +394,7 @@ export function App() {
   }
 
   return (
-    <div style={{ background: "#000000", minHeight: "100vh", padding: "48px 20px 32px" }}>
+    <div style={{ background: "#000000", minHeight: "100vh", padding: "48px 22px 32px" }}>
       <main>
         <h1 className="font-semibold" style={{ fontSize: 30, lineHeight: 1.3 }}>
           Which card
@@ -458,7 +472,7 @@ export function App() {
           ))}
         </div>
 
-        <SectionName>Quarterly caps</SectionName>
+        <SectionName>Q4 2026 caps</SectionName>
         <div className="flex flex-col" style={{ gap: 14 }}>
           {data.caps.map((cap) => (
             <SlateRow
@@ -560,6 +574,44 @@ export function App() {
         <p style={{ fontSize: 22, color: "#b8c0cf", lineHeight: 1.4, marginTop: 32 }}>
           Data as of {meta.dataAsOf} · {meta.periodLabel} · {meta.missedTotal} missed
         </p>
+
+        {askNotice ? (
+          <p
+            role="alert"
+            style={{ fontSize: 22, color: "#ff9d97", lineHeight: 1.4, marginTop: 20 }}
+          >
+            {askNotice}
+          </p>
+        ) : null}
+        <button
+          type="button"
+          aria-label={askSent ? "Muse is on it, check chat" : "Ask Muse to update guide"}
+          onClick={() => askMuse.mutate()}
+          disabled={askSent || askMuse.isPending}
+          className="pressable flex w-full items-center justify-center"
+          style={{
+            height: 96,
+            gap: 12,
+            borderRadius: 999,
+            background: "#f5f6fa",
+            color: "#111827",
+            fontSize: 31,
+            fontWeight: 600,
+            marginTop: 20,
+            opacity: askMuse.isPending ? 0.6 : 1,
+          }}
+        >
+          {askSent ? (
+            <Check size={32} strokeWidth={2.5} />
+          ) : (
+            <Sparkles size={32} strokeWidth={2} />
+          )}
+          {askSent
+            ? "Muse is on it, check chat"
+            : askMuse.isPending
+              ? "Sending…"
+              : "Ask Muse to update guide"}
+        </button>
       </main>
     </div>
   );

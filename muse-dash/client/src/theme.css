@@ -3,7 +3,16 @@
    true black #000000 in every scheme (the Charm is OLED; only rows, cards,
    and pills carry fills), main rows are slate blue #2c3a52, action pills
    are true-neutral white, Close pills are medium grey, icons neutral, and
-   no pink or lavender tints anywhere. */
+   no pink or lavender tints anywhere.
+   Device geometry (jdtimothy/muse-charm-apps-demo, measured): viewport
+   480×480 CSS px, 144px squircle corner radius clipped by hardware,
+   camera keep-clear zone x 176–304, y 0–64 (teardrop, deepest at centre).
+   Safe box bound is 48px on every side; this fleet's device-tuned layout
+   (48px top, 22px+ sides, ~92%-width pills) is verified on-device and
+   stands — the 48px box is the check, not a reason to shrink it.
+   The Charm is locked to dark mode with no light/auto setting and its
+   WebView auto-darkens pages that don't declare a scheme, so this app
+   declares `dark only` in both the meta tag and CSS. */
 @import "tailwindcss";
 @import "tailwindcss-safe-area";
 
@@ -29,7 +38,7 @@
 }
 
 :root {
-  color-scheme: dark;
+  color-scheme: dark only;
   --bg: #000000;
   --surface: #2c3a52;
   --text: #f2f4f8;
@@ -52,6 +61,34 @@ html[data-hatch-view="widget"] {
 }
 html[data-hatch-view="widget"] body {
   background: #000000;
+}
+
+/* Gesture setup (demo repo standard): touch-action manipulation +
+   user-scalable=no (in the viewport meta) makes single tap, double tap,
+   and long-press (~650ms) reliable; long-press must not summon a
+   context menu. */
+html,
+body {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Stage: the app is authored for the 480×480 Charm viewport. The
+   hardware clips corners at 144px — the app never rounds the stage
+   to fake it. For the pre-ship corner check, apply
+   `clip-path: inset(0 round 144px)` to #stage and fix anything the
+   squircle clips (Verification step 5).
+   Standard setup on the app root: touch-action manipulation,
+   user-select none, and no tap highlight, so taps, double-taps, and
+   long-presses behave like the native surface (context menu is
+   blocked in App.tsx via onContextMenu on this same root). */
+#stage {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* Tap feedback: a quick fade, no size or layout change (Charm skill). */

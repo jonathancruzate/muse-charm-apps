@@ -19,7 +19,15 @@ useMutation,
 useQuery,
 useQueryClient,
 } from "@tanstack/react-query";
-import { Check, ChevronLeft, Mail, RefreshCw, Sparkles, X } from "lucide-react";
+import {
+  Check,
+  ChevronLeft,
+  Mail,
+  Paperclip,
+  RefreshCw,
+  Sparkles,
+  X,
+} from "lucide-react";
 import { api, type ApiResponse } from "./api";
 
 type Inbox = ApiResponse<typeof api, "getInbox">;
@@ -34,6 +42,14 @@ export function App() {
   const [view, setView] = useState<View>({ kind: "glance" });
   const queryClient = useQueryClient();
   const refreshStarted = useRef(false);
+
+  // Standard Charm gesture setup: block the long-press context
+  // menu so long-press (~650ms) and double-tap stay reliable.
+  useEffect(() => {
+    const block = (e: Event) => e.preventDefault();
+    document.addEventListener("contextmenu", block);
+    return () => document.removeEventListener("contextmenu", block);
+  }, []);
 
   const inboxQuery = useQuery({
     queryKey: ["inbox"],
@@ -248,6 +264,21 @@ function ThreadRow({
         )}
         <MailboxBadge mailbox={thread.mailbox} />
       </span>
+      {thread.hasAttachment && (
+        <span
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            marginTop: 6,
+            fontSize: 22,
+            color: "var(--dim)",
+          }}
+        >
+          <Paperclip size={20} aria-hidden />
+          Has attachment
+        </span>
+      )}
     </button>
   );
 }
@@ -401,7 +432,10 @@ function GlanceView({
             position: "fixed",
             left: SIDE_PAD,
             right: SIDE_PAD,
-            bottom: "max(26px, env(safe-area-inset-bottom))",
+            // 34px clears the 144px corner curve for the pill's
+            // bottom arcs (clip audit 2026-12-07: at 26px the arc
+            // tips grazed the squircle by ~5px).
+            bottom: "max(34px, env(safe-area-inset-bottom))",
           }}
         >
           <button
@@ -571,6 +605,7 @@ function ReadView({
           thread.messageCount > 1
             ? `Thread of ${thread.messageCount} messages. Latest message: ${thread.bodyExcerpt ?? thread.preview}`
             : (thread.bodyExcerpt ?? thread.preview),
+        hasAttachment: thread.hasAttachment,
         ...(thread.draftText ? { draftText: thread.draftText } : {}),
         createdAt: new Date().toISOString(),
       }),
@@ -617,7 +652,9 @@ function ReadView({
           style={{
             display: "flex",
             alignItems: "center",
+            flexWrap: "wrap",
             gap: 12,
+            rowGap: 8,
             marginTop: 12,
           }}
         >
@@ -627,6 +664,22 @@ function ReadView({
           </span>
           {thread.unread && (
             <span style={{ fontSize: 22, fontWeight: 600 }}>Unread</span>
+          )}
+          {thread.hasAttachment && (
+            <span
+              style={{
+                display: "flex",
+                alignItems: "center",
+                flexShrink: 0,
+                gap: 6,
+                fontSize: 22,
+                color: "var(--dim)",
+                whiteSpace: "nowrap",
+              }}
+            >
+              <Paperclip size={20} aria-hidden />
+              Has attachment
+            </span>
           )}
         </div>
         <h2
@@ -707,6 +760,21 @@ function ReadView({
                 >
                   {m.excerpt}
                 </p>
+                {m.hasAttachment && (
+                  <p
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 6,
+                      marginTop: 8,
+                      fontSize: 22,
+                      color: "var(--dim)",
+                    }}
+                  >
+                    <Paperclip size={20} aria-hidden />
+                    Has attachment
+                  </p>
+                )}
               </div>
             ))}
           </div>
@@ -756,7 +824,10 @@ function ReadView({
         style={{
           paddingLeft: SIDE_PAD,
           paddingRight: SIDE_PAD,
-          paddingBottom: "max(28px, env(safe-area-inset-bottom))",
+          // 34px clears the 144px corner curve for the Close
+          // pill's bottom arcs (clip audit 2026-12-07: at 28px
+          // the arc tips grazed the squircle by ~3px).
+          paddingBottom: "max(34px, env(safe-area-inset-bottom))",
         }}
       >
         {notice && (
@@ -765,7 +836,7 @@ function ReadView({
             style={{
               marginBottom: 14,
               fontSize: 22,
-              color: "#ff9d97",
+              color: "var(--danger)",
               textAlign: "center",
             }}
           >

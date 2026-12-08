@@ -79,6 +79,9 @@ export const agentRequests = sqliteTable("agent_requests", {
   mailbox: text("mailbox").notNull(),
   excerpt: text("excerpt").notNull(),
   draftText: text("draft_text"),
+  hasAttachment: integer("has_attachment", { mode: "boolean" })
+    .notNull()
+    .default(false),
   handled: integer("handled", { mode: "boolean" }).notNull().default(false),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()

@@ -1,62 +1,29 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MapViewer, type MapViewerPlace } from "@hatch/space-sdk/map";
-import { api, type ApiResponse } from "./api";
-import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
-import type { Actions } from "../../server/src/actions";
-import mapFallback from "./assets/map-fallback.png";
+// Maps (Charm App): fully self-contained at runtime.
+//
+// No live map, no runtime route lookups, no external requests, and
+// no location feature of any kind. The map view is an in-app SVG
+// schematic generated in-page from each trip's stored step and
+// polyline data. Step-by-step navigation (transit and walking) is
+// manual Next / Back only. Trip data freshness comes from Claude
+// republishing stored data through the app's server actions; the
+// client only ever re-reads its own stored trips.
+//
+// There is no on-device add form and no text input anywhere: the
+// Charm is touch-only, so "Ask Muse to add a trip" records a
+// durable handoff through createAgentRequest, which fires an
+// agent task to open the trip-details conversation in the main
+// chat; Muse then adds the trip through the addTrip action.
+// Arrive-by is set with tap-only stepper chips, never a native
+// time picker.
 
-const FIELDS = actionFields<typeof Actions>();
+import { useEffect, useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, type ApiResponse } from "./api";
 
 type Trip = ApiResponse<typeof api, "listTrips">["trips"][number];
-
-type GpsPos = { lat: number; lng: number; accuracy: number; ts: number };
-type GeoState = "starting" | "watching" | "denied" | "unavailable";
+type Step = Trip["steps"][number];
 
 const WALK_MPH = 3.0;
-
-function useGeolocation() {
-  const [pos, setPos] = useState<GpsPos | null>(null);
-  const [state, setState] = useState<GeoState>("starting");
-  const watchRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    if (!("geolocation" in navigator)) {
-      setState("unavailable");
-      return;
-    }
-    watchRef.current = navigator.geolocation.watchPosition(
-      (p) => {
-        setPos({
-          lat: p.coords.latitude,
-          lng: p.coords.longitude,
-          accuracy: p.coords.accuracy,
-          ts: p.timestamp,
-        });
-        setState("watching");
-      },
-      (err) => {
-        setState(err.code === err.PERMISSION_DENIED ? "denied" : "unavailable");
-      },
-      { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
-    );
-    return () => {
-      if (watchRef.current != null) navigator.geolocation.clearWatch(watchRef.current);
-    };
-  }, []);
-
-  return { pos, state };
-}
-
-function haversineMiles(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
-  const R = 3958.8;
-  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
-  const dLng = ((b.lng - a.lng) * Math.PI) / 180;
-  const s =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos((a.lat * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(s));
-}
 
 function fmtDuration(sec: number): string {
   const mins = Math.round(sec / 60);
@@ -109,6 +76,28 @@ function fmtClock(d: Date): string {
   return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 }
 
+function fmtMinutesOfDay(total: number): string {
+  const m = ((total % 1440) + 1440) % 1440;
+  const h24 = Math.floor(m / 60);
+  const min = m % 60;
+  const ampm = h24 < 12 ? "AM" : "PM";
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${String(min).padStart(2, "0")} ${ampm}`;
+}
+
+function minutesToHHMM(total: number): string {
+  const m = ((total % 1440) + 1440) % 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+
+function parseHHMM(value: string): number | null {
+  const parts = value.split(":").map(Number);
+  const h = parts[0];
+  const m = parts[1];
+  if (h == null || m == null || Number.isNaN(h) || Number.isNaN(m)) return null;
+  return h * 60 + m;
+}
+
 function leaveBy(trip: Trip): Date | null {
   if (!trip.targetArrival || trip.durationSec == null) return null;
   const parts = trip.targetArrival.split(":").map(Number);
@@ -122,6 +111,11 @@ function leaveBy(trip: Trip): Date | null {
     return new Date(arrival.getTime() - trip.durationSec * 1000);
   }
   return leave;
+}
+
+function truncate(text: string, max: number): string {
+  if (text.length <= max) return text;
+  return `${text.slice(0, max - 1)}…`;
 }
 
 function NavArrow({ size = 34 }: { size?: number }) {
@@ -141,13 +135,163 @@ function RefreshIcon({ size = 30 }: { size?: number }) {
   );
 }
 
+// In-app schematic for a transit trip: a vertical route line with a
+// labelled node per stored step. Built entirely from the trip's own
+// step data, dark-styled to match the app. Drawn entirely in-page.
+function TransitSchematic({ trip }: { trip: Trip }) {
+  const steps: Step[] = trip.steps.length > 0 ? trip.steps : [];
+  const rowH = 54;
+  const top = 28;
+  const height = Math.max(120, top * 2 + Math.max(0, steps.length - 1) * rowH);
+  const cx = 30;
+  return (
+    <div>
+      <svg
+        viewBox={`0 0 400 ${height}`}
+        width="100%"
+        height={height}
+        role="img"
+        aria-label={`Route schematic for ${trip.name}: ${trip.originLabel} to ${trip.destLabel}, ${steps.length} steps`}
+        style={{ display: "block", background: "#111418", borderRadius: 16 }}
+      >
+        {steps.length > 1 ? (
+          <line x1={cx} y1={top} x2={cx} y2={top + (steps.length - 1) * rowH} stroke="#2dd4bf" strokeWidth="4" strokeLinecap="round" />
+        ) : null}
+        {steps.map((s, i) => {
+          const y = top + i * rowH;
+          const isFirst = i === 0;
+          const isLast = i === steps.length - 1;
+          const fill = isLast ? "#f5f5f5" : s.kind === "transit" ? "#2dd4bf" : "#3d4f6d";
+          const textFill = isLast ? "#141519" : "#f5f5f5";
+          return (
+            <g key={i}>
+              <circle cx={cx} cy={y} r="13" fill={fill} stroke="#000000" strokeWidth="2" />
+              <text x={cx} y={y + 4} textAnchor="middle" fontSize="11" fontWeight="700" fill={textFill}>
+                {i + 1}
+              </text>
+              <text x={cx + 26} y={y - 2} fontSize="15" fontWeight="600" fill="#f2f2f2">
+                {truncate(s.instruction, 30)}
+              </text>
+              <text x={cx + 26} y={y + 16} fontSize="12" fill="#a7b2c6">
+                {truncate(s.detail, 36)}
+              </text>
+              {s.kind === "transit" ? (
+                <g>
+                  <rect x={cx + 26} y={y + 22} width="52" height="16" rx="8" fill="#2c3a52" />
+                  <text x={cx + 52} y={y + 34} textAnchor="middle" fontSize="10" fontWeight="700" fill="#f5f5f5">
+                    TRAIN
+                  </text>
+                </g>
+              ) : null}
+              {isFirst ? (
+                <text x={400 - 12} y={y + 4} textAnchor="end" fontSize="12" fontWeight="700" fill="#2dd4bf">
+                  START
+                </text>
+              ) : null}
+              {isLast ? (
+                <text x={400 - 12} y={y + 4} textAnchor="end" fontSize="12" fontWeight="700" fill="#f5f5f5">
+                  ARRIVE
+                </text>
+              ) : null}
+            </g>
+          );
+        })}
+        {steps.length === 0 ? (
+          <text x="200" y={height / 2 + 5} textAnchor="middle" fontSize="15" fill="#a3a3a3">
+            No route steps stored yet
+          </text>
+        ) : null}
+      </svg>
+      <p className="mt-3 text-[22px] leading-[1.4] text-[var(--dim)]">
+        {trip.originLabel} → {trip.destLabel}
+        {trip.durationSec != null ? ` · ${fmtDuration(trip.durationSec)}` : ""}
+        {trip.distanceM != null ? ` · ${fmtMiles(trip.distanceM)}` : ""}
+      </p>
+    </div>
+  );
+}
+
+// In-app schematic for a walking route: the stored polyline is
+// projected in-page to an SVG path, with start and end markers.
+// Falls back to a step-node line when no polyline is stored.
+function WalkSchematic({ trip }: { trip: Trip }) {
+  const points = useMemo(
+    () => (trip.walkPolyline ? decodePolyline(trip.walkPolyline) : []),
+    [trip.walkPolyline],
+  );
+  const steps = trip.mode === "WALK" ? trip.steps : trip.walkSteps;
+
+  if (points.length < 2) {
+    return <TransitSchematic trip={{ ...trip, steps }} />;
+  }
+
+  const W = 400;
+  const H = 240;
+  const pad = 28;
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  let minLng = Infinity;
+  let maxLng = -Infinity;
+  for (const p of points) {
+    if (p.lat < minLat) minLat = p.lat;
+    if (p.lat > maxLat) maxLat = p.lat;
+    if (p.lng < minLng) minLng = p.lng;
+    if (p.lng > maxLng) maxLng = p.lng;
+  }
+  const spanLat = Math.max(0.0001, maxLat - minLat);
+  const spanLng = Math.max(0.0001, maxLng - minLng);
+  const project = (p: { lat: number; lng: number }) => ({
+    x: pad + ((p.lng - minLng) / spanLng) * (W - pad * 2),
+    y: pad + (1 - (p.lat - minLat) / spanLat) * (H - pad * 2),
+  });
+  // Downsample long polylines so the path stays light to render.
+  const stepN = Math.max(1, Math.floor(points.length / 220));
+  const sampled = points.filter((_, i) => i % stepN === 0 || i === points.length - 1);
+  const d = sampled
+    .map((p, i) => {
+      const q = project(p);
+      return `${i === 0 ? "M" : "L"}${q.x.toFixed(1)},${q.y.toFixed(1)}`;
+    })
+    .join(" ");
+  const first = points[0];
+  const last = points[points.length - 1];
+  const startPt = first ? project(first) : { x: pad, y: H - pad };
+  const endPt = last ? project(last) : { x: W - pad, y: pad };
+
+  return (
+    <div>
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        width="100%"
+        height={H}
+        role="img"
+        aria-label={`Walking route schematic for ${trip.name}: ${trip.originLabel} to ${trip.destLabel}`}
+        style={{ display: "block", background: "#111418", borderRadius: 16 }}
+      >
+        <path d={d} fill="none" stroke="#2dd4bf" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" opacity="0.95" />
+        <circle cx={startPt.x} cy={startPt.y} r="10" fill="#3d4f6d" stroke="#f5f5f5" strokeWidth="2" />
+        <circle cx={endPt.x} cy={endPt.y} r="10" fill="#f5f5f5" stroke="#000000" strokeWidth="2" />
+        <text x={startPt.x} y={Math.max(14, startPt.y - 16)} textAnchor="middle" fontSize="12" fontWeight="700" fill="#f2f2f2">
+          {truncate(trip.originLabel, 14)}
+        </text>
+        <text x={endPt.x} y={Math.min(H - 6, endPt.y + 24)} textAnchor="middle" fontSize="12" fontWeight="700" fill="#f2f2f2">
+          {truncate(trip.destLabel, 14)}
+        </text>
+      </svg>
+      <p className="mt-3 text-[22px] leading-[1.4] text-[var(--dim)]">
+        Walking route drawn from the stored route line. Follow the steps below.
+      </p>
+    </div>
+  );
+}
+
 export function App() {
   const queryClient = useQueryClient();
-  const { pos, state: geoState } = useGeolocation();
-  const [now, setNow] = useState(() => Date.now());
+
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 15000);
-    return () => clearInterval(t);
+    const block = (e: Event) => e.preventDefault();
+    document.addEventListener("contextmenu", block);
+    return () => document.removeEventListener("contextmenu", block);
   }, []);
 
   const tripsQuery = useQuery({ queryKey: ["trips"], queryFn: () => api.listTrips({}) });
@@ -157,185 +301,69 @@ export function App() {
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
   const [walkingSlug, setWalkingSlug] = useState<string | null>(null);
   const [stepIdx, setStepIdx] = useState(0);
-  const [follow, setFollow] = useState(true);
-  const [mapFailed, setMapFailed] = useState(false);
-  const [showAdd, setShowAdd] = useState(false);
+  const [askSent, setAskSent] = useState(false);
+  const [askNotice, setAskNotice] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const selected = trips.find((t) => t.slug === selectedSlug) ?? null;
   const walking = trips.find((t) => t.slug === walkingSlug) ?? null;
+  const overviewTrip = trips.find((t) => t.slug === "to-work") ?? trips[0] ?? null;
 
   useEffect(() => {
     setStepIdx(0);
     setConfirmDelete(false);
   }, [selectedSlug]);
 
-  const syncMutation = useMutation({
-    mutationFn: async () => api.syncTrips({}),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["trips"] }),
+  const askMuse = useMutation({
+    mutationFn: async () => api.createAgentRequest({}),
+    onSuccess: () => {
+      setAskSent(true);
+      setAskNotice(null);
+    },
+    onError: (e) =>
+      setAskNotice(e instanceof Error ? e.message : "That did not send to Muse."),
   });
 
-  const gpsStale = pos != null && now - pos.ts > 30000;
+  // Refresh only re-reads this app's own stored trips. It never
+  // triggers a route fetch; new route data arrives when Muse
+  // republishes it through the server actions.
+  const refreshStored = () => {
+    void queryClient.invalidateQueries({ queryKey: ["trips"] });
+    void tripsQuery.refetch();
+  };
 
-  const places: MapViewerPlace[] = useMemo(() => {
-    const out: MapViewerPlace[] = [];
-    const seen = new Set<string>();
-    const focus = selected ? [selected] : trips;
-    for (const t of focus) {
-      if (t.originLat != null && t.originLng != null) {
-        const key = `o${t.originLat},${t.originLng}`;
-        if (!seen.has(key)) {
-          seen.add(key);
-          out.push({ label: t.originLabel, lat: t.originLat, lng: t.originLng });
-        }
-      }
-      if (t.destLat != null && t.destLng != null) {
-        const key = `d${t.destLat},${t.destLng}`;
-        if (!seen.has(key)) {
-          seen.add(key);
-          out.push({ label: t.destLabel, lat: t.destLat, lng: t.destLng });
-        }
-      }
-    }
-    if (pos) out.push({ label: "You", lat: pos.lat, lng: pos.lng });
-    return out;
-  }, [trips, selected, pos]);
-
-  const mapCenter = follow && pos ? { lat: pos.lat, lng: pos.lng } : undefined;
-
-  const gpsCard = (
-    <section aria-label="Your live location" className="rounded-[28px] bg-[var(--surface)] p-5">
-      <div className="flex items-center gap-4">
-        <span
-          aria-hidden="true"
-          className="gps-dot inline-block h-6 w-6 shrink-0 rounded-full"
-          style={{
-            background: geoState === "watching" ? "var(--accent)" : "var(--dim)",
-            opacity: gpsStale ? 0.45 : 1,
-          }}
-        />
-        <div className="min-w-0">
-          <p className="text-[27px] leading-[1.4] font-semibold text-[var(--text)]">
-            {geoState === "watching" && pos
-              ? gpsStale
-                ? "Last known position"
-                : "You are here"
-              : geoState === "denied"
-                ? "Location off"
-                : geoState === "unavailable"
-                  ? "GPS unavailable"
-                  : "Finding you…"}
-          </p>
-          <p className="text-[22px] leading-[1.4] text-[var(--dim)]">
-            {pos
-              ? `Within ${Math.max(10, Math.round(pos.accuracy))} m · updated ${fmtClock(new Date(pos.ts))}`
-              : geoState === "denied"
-                ? "Turn on location for this app to navigate live."
-                : "Your position appears on the map when GPS locks on."}
-          </p>
-        </div>
-      </div>
-      {pos && selected && selected.destLat != null && selected.destLng != null ? (
-        <p className="mt-3 text-[22px] leading-[1.4] text-[var(--dim)]">
-          {haversineMiles(pos, { lat: selected.destLat, lng: selected.destLng }).toFixed(1)} mi straight-line to{" "}
-          {selected.destLabel}
-          {selected.durationSec != null
-            ? ` · about ${fmtDuration((haversineMiles(pos, { lat: selected.destLat, lng: selected.destLng }) / WALK_MPH) * 3600)} at your walk pace if you walked it`
-            : ""}
-        </p>
-      ) : null}
-    </section>
-  );
-
-  const mapBlock = (
-    <section aria-label="Live map" className="overflow-hidden rounded-[28px] bg-[var(--surface)]">
-      {mapFailed ? (
-        <div style={{ background: "#000000" }}>
-          <img
-            src={mapFallback}
-            alt="Sample map with pins for Maple Street Home and Downtown Office"
-            className="block h-auto w-full"
-            width={800}
-            height={600}
-          />
-          <p className="p-5 text-[22px] leading-[1.4] text-[var(--dim)]">
-            Live map unavailable here. Your saved places: Maple Street Home, 100 Maple St. Downtown Office,
-            500 Main St.
-          </p>
-          <p className="px-5 pb-5">
-            <a
-              href="https://www.facebook.com/maps/attribution_terms"
-              target="_blank"
-              rel="noopener"
-              className="text-[22px] text-[var(--dim)] underline"
-            >
-              © OpenStreetMap contributors, Map Data Legal Notices
-            </a>
-          </p>
-        </div>
-      ) : (
-        <div
-          className="relative"
-          style={{ background: "#000000", height: selected ? "38vh" : "44vh", minHeight: 300 }}
-        >
-          <p
-            aria-hidden="true"
-            className="absolute inset-0 grid place-items-center"
-            style={{ color: "#a3a3a3", fontSize: 22 }}
-          >
-            Loading map…
-          </p>
-          <MapViewer
-            places={places}
-            baseStyle="dark"
-            center={mapCenter}
-            zoom={follow && pos ? 15 : undefined}
-            onUnavailable={() => setMapFailed(true)}
-            style={{ height: "100%", width: "100%" }}
-          />
-        </div>
-      )}
-      <div className="flex flex-wrap gap-3 p-4">
+  const mapBlock = overviewTrip ? (
+    <section aria-label="Route map" className="rounded-[28px] bg-[var(--surface)] p-5">
+      <h3 className="text-[27px] leading-[1.4] font-semibold">Route map</h3>
+      <p className="mb-4 text-[22px] leading-[1.4] text-[var(--dim)]">
+        Schematic drawn in the app from stored route steps. No live map is loaded.
+      </p>
+      <TransitSchematic trip={selected ?? overviewTrip} />
+      <div className="mt-4 flex items-center gap-3">
         <button
           type="button"
-          aria-label="Follow my location on the map"
-          aria-pressed={follow}
-          onClick={() => setFollow((f) => !f)}
-          className="h-24 flex-1 rounded-full text-[31px] font-semibold"
-          style={{
-            background: follow ? "var(--primary)" : "var(--pill)",
-            color: follow ? "var(--primary-text)" : "var(--text)",
-            minWidth: 200,
-          }}
-        >
-          {follow && pos ? "Following you" : "Follow me"}
-        </button>
-        <button
-          type="button"
-          aria-label="Refresh routes"
-          onClick={() => syncMutation.mutate()}
-          disabled={syncMutation.isPending}
+          aria-label="Refresh saved trips"
+          onClick={refreshStored}
+          disabled={tripsQuery.isFetching}
           className="grid h-24 w-24 shrink-0 place-items-center rounded-full bg-[var(--pill)] text-[var(--text)] disabled:opacity-50"
         >
           <RefreshIcon />
         </button>
-      </div>
-      {sync ? (
-        <p className="px-5 pb-5 text-[22px] leading-[1.4] text-[var(--dim)]">
-          {sync.lastStatus === "running"
-            ? "Refreshing routes from Google Maps…"
-            : sync.lastSyncAt
-              ? `Routes checked ${new Date(sync.lastSyncAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`
-              : "Route times from Google Maps"}
-          {syncMutation.data?.message ? ` · ${syncMutation.data.message}` : ""}
+        <p className="text-[22px] leading-[1.4] text-[var(--dim)]">
+          {sync?.lastSyncAt
+            ? `Saved routes updated ${new Date(sync.lastSyncAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`
+            : "Saved routes stored in this app"}
         </p>
-      ) : null}
+      </div>
     </section>
-  );
+  ) : null;
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
-      <main className="mx-auto w-full max-w-[1100px] px-[22px] pt-[48px] pb-10">
+    <div
+      className="charm-root min-h-screen bg-[var(--bg)] text-[var(--text)]"
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <main className="charm-main mx-auto w-full max-w-[1100px] px-[22px] pt-[48px] pb-12">
         {tripsQuery.isPending ? (
           <p className="py-16 text-center text-[27px] text-[var(--dim)]">Loading your trips…</p>
         ) : tripsQuery.error ? (
@@ -354,8 +382,6 @@ export function App() {
           <WalkView
             key={walking.slug}
             trip={walking}
-            pos={pos}
-            gpsCard={gpsCard}
             onBack={() => setWalkingSlug(null)}
             onTransit={() => {
               setWalkingSlug(null);
@@ -365,9 +391,6 @@ export function App() {
         ) : selected ? (
           <NavigateView
             trip={selected}
-            pos={pos}
-            mapBlock={mapBlock}
-            gpsCard={gpsCard}
             stepIdx={stepIdx}
             setStepIdx={setStepIdx}
             onBack={() => setSelectedSlug(null)}
@@ -380,10 +403,6 @@ export function App() {
           />
         ) : (
           <div className="flex flex-col gap-4 min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start">
-            <div className="flex flex-col gap-4">
-              {mapBlock}
-              {gpsCard}
-            </div>
             <div className="flex flex-col gap-4">
               <h2 className="text-[30px] leading-[1.4] font-semibold">Your trips</h2>
               {trips.map((trip) => {
@@ -407,19 +426,19 @@ export function App() {
                         <span className="block text-[27px] leading-[1.4] font-semibold">{trip.name}</span>
                         <span className="block break-words text-[22px] leading-[1.4] text-[var(--row-dim)]">
                           {trip.originLabel} → {trip.destLabel}
-                          {trip.durationSec != null ? ` · ${fmtDuration(trip.durationSec)}` : " · time not checked yet"}
+                          {trip.durationSec != null ? ` · ${fmtDuration(trip.durationSec)}` : " · time not saved yet"}
                           {trip.distanceM != null ? ` · ${fmtMiles(trip.distanceM)}` : ""}
                         </span>
                         <span className="block text-[22px] leading-[1.4] text-[var(--row-dim)]">
                           {trip.status === "verified"
                             ? leave
                               ? `Leave by ${fmtClock(leave)}`
-                              : "Route checked"
+                              : "Route saved"
                             : trip.status === "stale"
-                              ? "Last checked time, refresh pending"
+                              ? "Last saved time shown"
                               : trip.status === "unavailable"
-                                ? "Route check failed, try refresh"
-                                : "Tap Refresh to check the route"}
+                                ? "Route not saved yet"
+                                : "Route stored in this app"}
                         </span>
                       </span>
                     </button>
@@ -439,25 +458,22 @@ export function App() {
                   </div>
                 );
               })}
-              {showAdd ? (
-                <AddTripForm
-                  onDone={() => {
-                    setShowAdd(false);
-                    syncMutation.mutate();
-                  }}
-                  onCancel={() => setShowAdd(false)}
-                />
-              ) : (
-                <button
-                  type="button"
-                  aria-label="Add a trip"
-                  onClick={() => setShowAdd(true)}
-                  className="h-24 w-full rounded-full bg-[var(--primary)] text-[31px] font-semibold text-[var(--primary-text)]"
-                >
-                  Add a trip
-                </button>
-              )}
+              {askNotice ? (
+                <p role="alert" className="text-[22px] leading-[1.4] text-[var(--dim)]">
+                  {askNotice}
+                </p>
+              ) : null}
+              <button
+                type="button"
+                aria-label={askSent ? "Muse is on it, check chat" : "Ask Muse to add a trip"}
+                onClick={() => askMuse.mutate()}
+                disabled={askSent || askMuse.isPending}
+                className="h-24 w-full rounded-full bg-[var(--primary)] text-[31px] font-semibold text-[var(--primary-text)] disabled:opacity-60"
+              >
+                {askSent ? "Muse's on it, check chat" : askMuse.isPending ? "Sending…" : "Ask Muse to add a trip"}
+              </button>
             </div>
+            <div className="flex flex-col gap-4">{mapBlock}</div>
           </div>
         )}
       </main>
@@ -467,9 +483,6 @@ export function App() {
 
 function NavigateView(props: {
   trip: Trip;
-  pos: GpsPos | null;
-  mapBlock: React.ReactNode;
-  gpsCard: React.ReactNode;
   stepIdx: number;
   setStepIdx: (n: number) => void;
   onBack: () => void;
@@ -488,6 +501,7 @@ function NavigateView(props: {
   const targetMutation = useMutation({
     mutationFn: async (v: string | null) => api.setTargetArrival({ slug: trip.slug, targetArrival: v }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["trips"] }),
+    onError: () => setTargetError("That time did not save. Try again."),
   });
   const deleteMutation = useMutation({
     mutationFn: async () => api.deleteTrip({ slug: trip.slug }),
@@ -496,7 +510,33 @@ function NavigateView(props: {
       props.onBack();
     },
   });
-  const [timeVal, setTimeVal] = useState(trip.targetArrival ?? "");
+  const [targetError, setTargetError] = useState<string | null>(null);
+  const savedMinutes = trip.targetArrival ? parseHHMM(trip.targetArrival) : null;
+  const [draftMinutes, setDraftMinutes] = useState<number>(savedMinutes ?? 540);
+  useEffect(() => {
+    setDraftMinutes(savedMinutes ?? 540);
+    setTargetError(null);
+  }, [trip.slug, savedMinutes]);
+
+  const stepArriveBy = (delta: number) => {
+    const next = (((draftMinutes + delta) % 1440) + 1440) % 1440;
+    setDraftMinutes(next);
+    setTargetError(null);
+    targetMutation.mutate(minutesToHHMM(next));
+  };
+
+  const stepperChip = (delta: number, label: string) => (
+    <button
+      key={label}
+      type="button"
+      aria-label={`Move arrive by time ${label}`}
+      disabled={targetMutation.isPending}
+      onClick={() => stepArriveBy(delta)}
+      className="h-[72px] flex-1 rounded-full bg-[var(--pill)] px-2 text-[24px] font-semibold text-[var(--text)] disabled:opacity-50"
+    >
+      {label}
+    </button>
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -508,8 +548,6 @@ function NavigateView(props: {
       >
         ← All trips
       </button>
-      {props.mapBlock}
-      {props.gpsCard}
 
       <section aria-label="Trip summary" className="rounded-[28px] bg-[var(--surface)] p-5">
         <h2 className="text-[30px] leading-[1.4] font-semibold">{trip.name}</h2>
@@ -517,59 +555,63 @@ function NavigateView(props: {
           {trip.originAddress} → {trip.destAddress}
         </p>
         <p className="mt-2 text-[27px] leading-[1.4]">
-          {trip.durationSec != null ? fmtDuration(trip.durationSec) : "Time not checked yet"}
+          {trip.durationSec != null ? fmtDuration(trip.durationSec) : "Time not saved yet"}
           {trip.distanceM != null ? ` · ${fmtMiles(trip.distanceM)}` : ""}
           {eta ? ` · Arrive about ${fmtClock(eta)} if you leave now` : ""}
         </p>
         <p className="text-[22px] leading-[1.4] text-[var(--dim)]">
           {trip.status === "verified"
-            ? `Checked ${trip.syncedAt ? new Date(trip.syncedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : ""} with live traffic`
+            ? `Saved route${trip.syncedAt ? ` · updated ${new Date(trip.syncedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""}`
             : trip.status === "stale"
-              ? "Showing the last checked time. Refresh for live traffic."
-              : "Use Refresh on the trips screen to check this route."}
+              ? "Showing the last saved time."
+              : "Route stored in this app."}
         </p>
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <label htmlFor="arrive-by" className="text-[22px] font-semibold">
-            Arrive by
-          </label>
-          <input
-            id="arrive-by"
-            aria-label="Arrive by time"
-            type="time"
-            value={timeVal}
-            onChange={(e) => setTimeVal(e.target.value)}
-            className="h-[72px] rounded-full bg-[var(--pill)] px-5 text-[27px] text-[var(--text)]"
-          />
-          <button
-            type="button"
-            aria-label="Save arrive by time"
-            disabled={!timeVal || targetMutation.isPending}
-            onClick={() => targetMutation.mutate(timeVal)}
-            className="h-[72px] rounded-full bg-[var(--pill)] px-6 text-[24px] font-semibold disabled:opacity-50"
-          >
-            Save
-          </button>
+        <div className="mt-4">
+          <p className="text-[22px] font-semibold">Arrive by</p>
+          <p aria-live="polite" className="mt-1 text-[40px] leading-[1.25] font-bold">
+            {fmtMinutesOfDay(draftMinutes)}
+          </p>
+          <p className="text-[22px] leading-[1.4] text-[var(--dim)]">
+            {trip.targetArrival
+              ? `Saved arrive by: ${fmtMinutesOfDay(savedMinutes ?? draftMinutes)}. Tap a step to change it.`
+              : "Not set yet. Tap a step to set it."}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-3" role="group" aria-label="Adjust arrive by time">
+            {stepperChip(-60, "-1 hr")}
+            {stepperChip(-15, "-15 min")}
+            {stepperChip(15, "+15 min")}
+            {stepperChip(60, "+1 hr")}
+          </div>
           {trip.targetArrival ? (
             <button
               type="button"
               aria-label="Clear arrive by time"
+              disabled={targetMutation.isPending}
               onClick={() => {
-                setTimeVal("");
+                setTargetError(null);
                 targetMutation.mutate(null);
               }}
-              className="h-[72px] rounded-full px-6 text-[24px] font-semibold"
+              className="mt-3 h-[72px] w-full rounded-full px-6 text-[24px] font-semibold disabled:opacity-50"
               style={{ background: "var(--dismiss)", color: "var(--dismiss-text)", border: "1px solid var(--border)" }}
             >
-              Clear
+              Clear arrive by
             </button>
           ) : null}
         </div>
-        {targetMutation.error ? (
-          <p className="mt-2 text-[22px] text-[var(--dim)]">That time did not save. Try again.</p>
+        {targetError ? (
+          <p className="mt-2 text-[22px] text-[var(--dim)]">{targetError}</p>
         ) : null}
         {leave ? (
           <p className="mt-3 text-[27px] leading-[1.4] font-semibold">Leave by {fmtClock(leave)}</p>
         ) : null}
+      </section>
+
+      <section aria-label="Route map" className="rounded-[28px] bg-[var(--surface)] p-5">
+        <h3 className="text-[27px] leading-[1.4] font-semibold">Route map</h3>
+        <p className="mb-4 text-[22px] leading-[1.4] text-[var(--dim)]">
+          Schematic drawn in the app from stored route steps.
+        </p>
+        <TransitSchematic trip={trip} />
       </section>
 
       <button
@@ -636,7 +678,7 @@ function NavigateView(props: {
         </section>
       ) : (
         <section className="rounded-[28px] bg-[var(--surface)] p-5">
-          <p className="text-[27px] leading-[1.4]">No steps saved for this trip yet. They arrive with the next route check.</p>
+          <p className="text-[27px] leading-[1.4]">No steps saved for this trip yet. Ask Muse in chat to add them.</p>
         </section>
       )}
 
@@ -669,20 +711,11 @@ function NavigateView(props: {
 
 function WalkView(props: {
   trip: Trip;
-  pos: GpsPos | null;
-  gpsCard: React.ReactNode;
   onBack: () => void;
   onTransit: () => void;
 }) {
-  const { trip, pos } = props;
-  const queryClient = useQueryClient();
+  const { trip } = props;
   const [stepIdx, setStepIdx] = useState(0);
-  const [mapFailed, setMapFailed] = useState(false);
-
-  const syncMutation = useMutation({
-    mutationFn: async () => api.syncTrips({}),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["trips"] }),
-  });
 
   const steps = trip.mode === "WALK" ? trip.steps : trip.walkSteps;
   const totalDistanceM =
@@ -691,116 +724,11 @@ function WalkView(props: {
   const step = !arrived && steps.length > 0 ? steps[stepIdx] : undefined;
   const nextStep = step && stepIdx + 1 < steps.length ? steps[stepIdx + 1] : undefined;
 
-  // Live GPS auto-advance: when the walker gets within 30 m of the current
-  // leg's maneuver point, move to the next step. Manual Next/Back always
-  // works, with or without a GPS fix.
-  useEffect(() => {
-    if (!pos || arrived || !step || step.lat == null || step.lng == null) return;
-    const dM = haversineMiles(pos, { lat: step.lat, lng: step.lng }) * 1609.34;
-    if (dM < 30) setStepIdx(stepIdx + 1);
-  }, [pos, step, stepIdx, arrived]);
-
   const remainingM = useMemo(() => {
     let sum = 0;
     for (let i = stepIdx; i < steps.length; i++) sum += steps[i]?.distanceM ?? 0;
     return sum;
   }, [steps, stepIdx]);
-
-  const toTurnM =
-    pos && step && step.lat != null && step.lng != null
-      ? haversineMiles(pos, { lat: step.lat, lng: step.lng }) * 1609.34
-      : null;
-
-  const routePoints = useMemo(
-    () => (trip.walkPolyline ? decodePolyline(trip.walkPolyline) : []),
-    [trip.walkPolyline],
-  );
-
-  const walkPlaces: MapViewerPlace[] = useMemo(() => {
-    const out: MapViewerPlace[] = [];
-    if (trip.originLat != null && trip.originLng != null)
-      out.push({ label: trip.originLabel, lat: trip.originLat, lng: trip.originLng });
-    if (trip.destLat != null && trip.destLng != null)
-      out.push({ label: trip.destLabel, lat: trip.destLat, lng: trip.destLng });
-    if (step && step.lat != null && step.lng != null)
-      out.push({ label: "Next turn", lat: step.lat, lng: step.lng });
-    if (pos) out.push({ label: "You", lat: pos.lat, lng: pos.lng });
-    return out;
-  }, [trip, step, pos]);
-
-  const walkOverlays = useMemo(() => {
-    if (routePoints.length < 2) return undefined;
-    return [
-      {
-        id: "walk-route",
-        data: {
-          type: "Feature",
-          properties: {},
-          geometry: {
-            type: "LineString",
-            coordinates: routePoints.map((p) => [p.lng, p.lat]),
-          },
-        },
-        layers: [
-          {
-            id: "walk-route-line",
-            type: "line",
-            source: "walk-route",
-            layout: { "line-cap": "round", "line-join": "round" },
-            paint: { "line-color": "#2dd4bf", "line-width": 6, "line-opacity": 0.9 },
-          },
-        ],
-      },
-    ];
-  }, [routePoints]);
-
-  const walkMapBlock = (
-    <section aria-label="Walking route map" className="overflow-hidden rounded-[28px] bg-[var(--surface)]">
-      {mapFailed ? (
-        <div style={{ background: "#000000" }}>
-          <img
-            src={mapFallback}
-            alt="Sample map with pins for Maple Street Home and Downtown Office"
-            className="block h-auto w-full"
-            width={800}
-            height={600}
-          />
-          <p className="p-5 text-[22px] leading-[1.4] text-[var(--dim)]">
-            Live map unavailable here. Follow the steps below; they work without the map.
-          </p>
-          <p className="px-5 pb-5">
-            <a
-              href="https://www.facebook.com/maps/attribution_terms"
-              target="_blank"
-              rel="noopener"
-              className="text-[22px] text-[var(--dim)] underline"
-            >
-              © OpenStreetMap contributors, Map Data Legal Notices
-            </a>
-          </p>
-        </div>
-      ) : (
-        <div className="relative" style={{ background: "#000000", height: "38vh", minHeight: 300 }}>
-          <p
-            aria-hidden="true"
-            className="absolute inset-0 grid place-items-center"
-            style={{ color: "#a3a3a3", fontSize: 22 }}
-          >
-            Loading map…
-          </p>
-          <MapViewer
-            places={walkPlaces}
-            overlays={walkOverlays}
-            baseStyle="dark"
-            center={pos ? { lat: pos.lat, lng: pos.lng } : undefined}
-            zoom={pos ? 16 : undefined}
-            onUnavailable={() => setMapFailed(true)}
-            style={{ height: "100%", width: "100%" }}
-          />
-        </div>
-      )}
-    </section>
-  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -812,8 +740,6 @@ function WalkView(props: {
       >
         ← All trips
       </button>
-      {walkMapBlock}
-      {props.gpsCard}
 
       <section aria-label="Walking summary" className="rounded-[28px] bg-[var(--surface)] p-5">
         <h2 className="text-[30px] leading-[1.4] font-semibold">
@@ -825,14 +751,17 @@ function WalkView(props: {
         <p className="mt-2 text-[27px] leading-[1.4]">
           {totalDistanceM != null
             ? `${fmtMiles(totalDistanceM)} · about ${fmtDuration(walkSeconds(totalDistanceM))} at your pace`
-            : "Distance not checked yet"}
+            : "Distance not saved yet"}
         </p>
         <p className="text-[22px] leading-[1.4] text-[var(--dim)]">
           {trip.walkStatus === "verified"
-            ? `Walking route checked ${trip.walkSyncedAt ? new Date(trip.walkSyncedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : ""} with Google Maps`
+            ? `Walking route saved${trip.walkSyncedAt ? ` · updated ${new Date(trip.walkSyncedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""}`
             : trip.walkStatus === "stale"
-              ? "Showing the last checked walking route. Refresh for a new one."
-              : "Walking route has not loaded yet."}
+              ? "Showing the last saved walking route."
+              : "Walking route stored in this app."}
+        </p>
+        <p className="mt-2 text-[22px] leading-[1.4] text-[var(--dim)]">
+          Steps advance by hand with Next step. Tap any step to jump to it.
         </p>
         {trip.mode !== "WALK" ? (
           <button
@@ -846,25 +775,19 @@ function WalkView(props: {
         ) : null}
       </section>
 
+      <section aria-label="Walking route map" className="rounded-[28px] bg-[var(--surface)] p-5">
+        <h3 className="text-[27px] leading-[1.4] font-semibold">Route map</h3>
+        <p className="mb-4 text-[22px] leading-[1.4] text-[var(--dim)]">
+          Schematic drawn in the app from the stored route line.
+        </p>
+        <WalkSchematic trip={trip} />
+      </section>
+
       {steps.length === 0 ? (
         <section aria-label="Walking directions" className="rounded-[28px] bg-[var(--surface)] p-5">
           <p className="text-[27px] leading-[1.4]">
-            Turn-by-turn walking directions for this trip have not loaded yet. Refresh the routes and
-            they will appear here.
+            Turn-by-turn walking directions for this trip have not been saved yet. Ask Muse in chat to add them and they will appear here.
           </p>
-          <button
-            type="button"
-            aria-label="Refresh routes to load walking directions"
-            onClick={() => syncMutation.mutate()}
-            disabled={syncMutation.isPending}
-            className="mt-4 h-24 w-full rounded-full text-[31px] font-semibold disabled:opacity-50"
-            style={{ background: "var(--primary)", color: "var(--primary-text)" }}
-          >
-            {syncMutation.isPending ? "Refreshing…" : "Refresh routes"}
-          </button>
-          {syncMutation.data?.message ? (
-            <p className="mt-3 text-[22px] leading-[1.4] text-[var(--dim)]">{syncMutation.data.message}</p>
-          ) : null}
         </section>
       ) : arrived ? (
         <section aria-label="Arrival" className="rounded-[28px] bg-[var(--surface)] p-5">
@@ -916,11 +839,7 @@ function WalkView(props: {
             <p className="mt-2 text-[27px] leading-[1.4] text-[var(--dim)]">{step.detail}</p>
           ) : null}
           <p className="mt-3 text-[30px] leading-[1.4] font-semibold">
-            {toTurnM != null
-              ? `In ${fmtLegDistance(toTurnM)}`
-              : step.distanceM != null
-                ? `For ${fmtLegDistance(step.distanceM)}`
-                : ""}
+            {step.distanceM != null ? `For ${fmtLegDistance(step.distanceM)}` : ""}
           </p>
           <p className="text-[22px] leading-[1.4] text-[var(--dim)]">
             {remainingM > 0
@@ -977,92 +896,5 @@ function WalkView(props: {
         </section>
       ) : null}
     </div>
-  );
-}
-
-function AddTripForm(props: { onDone: () => void; onCancel: () => void }) {
-  const queryClient = useQueryClient();
-  const [name, setName] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [mode, setMode] = useState<"TRANSIT" | "WALK">("TRANSIT");
-  const [error, setError] = useState<string | null>(null);
-
-  const addMutation = useMutation({
-    mutationFn: async () =>
-      api.addTrip({ name: name.trim(), originAddress: from.trim(), destAddress: to.trim(), mode }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["trips"] });
-      props.onDone();
-    },
-    onError: (e) => setError(e instanceof Error ? e.message : "The trip did not save."),
-  });
-
-  const fieldCls =
-    "h-[72px] w-full rounded-[20px] bg-[var(--pill)] px-5 text-[27px] text-[var(--text)]";
-
-  return (
-    <form
-      className="flex flex-col gap-3 rounded-[28px] bg-[var(--surface)] p-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!name.trim()) return setError("Give the trip a name.");
-        if (from.trim().length < 3) return setError("Add the starting address.");
-        if (to.trim().length < 3) return setError("Add the destination address.");
-        setError(null);
-        addMutation.mutate();
-      }}
-    >
-      <h3 className="text-[30px] font-semibold">Add a trip</h3>
-      <label className="text-[22px] font-semibold" htmlFor="trip-name">
-        Trip name
-      </label>
-      <input id="trip-name" aria-label="Trip name" className={fieldCls} value={name} onChange={(e) => setName(e.target.value)} {...FIELDS.addTrip.name} />
-      <label className="text-[22px] font-semibold" htmlFor="trip-from">
-        From (street address)
-      </label>
-      <input id="trip-from" aria-label="Starting address" className={fieldCls} value={from} onChange={(e) => setFrom(e.target.value)} {...FIELDS.addTrip.originAddress} />
-      <label className="text-[22px] font-semibold" htmlFor="trip-to">
-        To (street address)
-      </label>
-      <input id="trip-to" aria-label="Destination address" className={fieldCls} value={to} onChange={(e) => setTo(e.target.value)} {...FIELDS.addTrip.destAddress} />
-      <div className="flex gap-3" role="group" aria-label="Travel mode">
-        {(["TRANSIT", "WALK"] as const).map((m) => (
-          <button
-            key={m}
-            type="button"
-            aria-label={m === "TRANSIT" ? "Travel by transit" : "Travel by walking"}
-            aria-pressed={mode === m}
-            onClick={() => setMode(m)}
-            className="h-[72px] flex-1 rounded-full text-[24px] font-semibold"
-            style={{
-              background: mode === m ? "var(--primary)" : "var(--pill)",
-              color: mode === m ? "var(--primary-text)" : "var(--text)",
-            }}
-          >
-            {m === "TRANSIT" ? "Transit" : "Walk"}
-          </button>
-        ))}
-      </div>
-      {error ? <p className="text-[22px] text-[var(--dim)]">{error}</p> : null}
-      <button
-        type="submit"
-        aria-label="Save the new trip"
-        disabled={addMutation.isPending}
-        className="h-24 w-full rounded-full text-[31px] font-semibold disabled:opacity-50"
-        style={{ background: "var(--primary)", color: "var(--primary-text)" }}
-      >
-        Save trip
-      </button>
-      <button
-        type="button"
-        aria-label="Cancel adding a trip"
-        onClick={props.onCancel}
-        className="h-24 w-full rounded-full text-[31px] font-semibold"
-        style={{ background: "var(--dismiss)", color: "var(--dismiss-text)", border: "1px solid var(--border)" }}
-      >
-        Cancel
-      </button>
-    </form>
   );
 }

@@ -32,6 +32,7 @@ const messageOut = z.object({
   excerpt: z.string(),
   timeLabel: z.string(),
   unread: z.boolean(),
+  hasAttachment: z.boolean(),
 });
 
 const threadOut = z.object({
@@ -115,6 +116,7 @@ type StoredMessage = {
   excerpt: string;
   at: Date;
   unread: boolean;
+  hasAttachment: boolean;
 };
 
 async function loadInbox(ctx: Ctx): Promise<InboxResponse> {
@@ -147,6 +149,7 @@ async function loadInbox(ctx: Ctx): Promise<InboxResponse> {
       excerpt: m.bodyExcerpt ?? m.preview,
       at: m.at,
       unread: m.unread,
+      hasAttachment: m.hasAttachment,
     });
     msgsByThread.set(m.threadId, list);
   }
@@ -160,9 +163,25 @@ async function loadInbox(ctx: Ctx): Promise<InboxResponse> {
       const key = `${m.mailbox}|${m.senderEmail.toLowerCase()}|${m.at.getTime()}|${normalizeSubject(m.subject)}`;
       const prev = byKey.get(key);
       if (!prev || m.excerpt.length > prev.excerpt.length) {
-        byKey.set(key, prev ? { ...m, unread: m.unread || prev.unread } : m);
-      } else if (m.unread && !prev.unread) {
-        byKey.set(key, { ...prev, unread: true });
+        byKey.set(
+          key,
+          prev
+            ? {
+                ...m,
+                unread: m.unread || prev.unread,
+                hasAttachment: m.hasAttachment || prev.hasAttachment,
+              }
+            : m,
+        );
+      } else if (
+        (m.unread && !prev.unread) ||
+        (m.hasAttachment && !prev.hasAttachment)
+      ) {
+        byKey.set(key, {
+          ...prev,
+          unread: prev.unread || m.unread,
+          hasAttachment: prev.hasAttachment || m.hasAttachment,
+        });
       }
     }
     msgsByThread.set(threadId, [...byKey.values()]);
@@ -185,6 +204,7 @@ async function loadInbox(ctx: Ctx): Promise<InboxResponse> {
         excerpt: r.bodyExcerpt ?? r.preview,
         at: r.lastAt,
         unread: r.unread,
+        hasAttachment: r.hasAttachment,
       },
     ];
     const participants = new Set<string>([r.senderEmail.toLowerCase()]);
@@ -261,7 +281,9 @@ async function loadInbox(ctx: Ctx): Promise<InboxResponse> {
         lastAt: latest.at.toISOString(),
         timeLabel: timeLabelFor(latest.at),
         unread: messages.some((m) => m.unread),
-        hasAttachment: g.rows.some((r) => r.hasAttachment),
+        hasAttachment:
+          g.rows.some((r) => r.hasAttachment) ||
+          messages.some((m) => m.hasAttachment),
         draftText: draftRow.draftText,
         draftLabel: draftRow.draftLabel,
         messageCount: Math.max(
@@ -277,6 +299,7 @@ async function loadInbox(ctx: Ctx): Promise<InboxResponse> {
           excerpt: m.excerpt,
           timeLabel: timeLabelFor(m.at),
           unread: m.unread,
+          hasAttachment: m.hasAttachment,
         })),
       };
     })
@@ -344,7 +367,7 @@ const savePayload = z.object({
 const REFRESH_TASK = [
   "Refresh Email (Charm App) from your two mailboxes. Finish by calling saveRefresh exactly once with all threads you found plus the unread totals, or recordRefreshIssue exactly once if both mailboxes fail or rate-limit.",
   "",
-  "Gmail lane: use your Gmail connector CLI (see your Gmail connector's documentation). List unread messages (its reported result count is the Gmail unread total), then list recent inbox messages from the last 14 days. For unread threads, read message bodies to get a body excerpt. Parse the sender into senderName and senderEmail (split 'Name <email>'), subject, snippet/preview, and the message timestamp (UTC) as lastAt; use the Gmail thread id as externalThreadId when present, otherwise the message id. unread=true for messages in the unread set.",
+  "Gmail lane: use your Gmail connector CLI (see your Gmail connector's documentation). List unread messages (its reported result count is the Gmail unread total), then list recent inbox messages from the last 14 days. For unread threads, read message bodies to get a body excerpt. Parse the sender into senderName and senderEmail (split 'Name <email>'), subject, snippet/preview, and the message timestamp (UTC) as lastAt; use the Gmail thread id as externalThreadId when present, otherwise the message id. unread=true for messages in the unread set. Record the attachment flag for EVERY message: set hasAttachment=true when the message carries an attachment (attachment indicator, file list, or attachment parts in the payload), and hasAttachment=false when it has none; never omit it for Gmail.",
   "Outlook lane: use your Outlook connector CLI (see your Outlook connector's documentation). List the inbox, and list unread messages. Parse the sender into senderName/senderEmail, subject, preview, and the received timestamp (UTC) as lastAt; use the conversation id as externalThreadId, the message id as externalMessageId, invert is_read to unread, and carry has_attachments. If the unread list is paged and returns a full page, report outlookUnreadTotal as the number you could verify and set outlookUnreadIsFloor=true; if it returns fewer than a full page, that count is exact and outlookUnreadIsFloor=false.",
   "Include ALL emails, including verification-code and one-time-passcode emails (subjects or previews about verification codes, security codes, sign-in codes, or one-time passwords): include them in the payload like any other email.",
   "Send ONE payload item per MESSAGE, not per thread: messages in the same thread share externalThreadId but each carries its own externalMessageId, sender, lastAt, preview, and unread flag, so a thread's earlier messages are stored too. Dedupe only exact duplicate messages (same mailbox + externalMessageId). messageCount on each item is the total number of messages you saw in that thread (default 1). bodyExcerpt: first ~2000 chars of that message's body when you read it, otherwise omit. Do NOT invent subjects, previews, senders, or totals. Codes that appear in real emails are that email's content: include them in the preview/bodyExcerpt exactly as they appear, never replace them with placeholders and never drop the email because it contains a code. If one mailbox rate-limits (429 / connector_rate_limited), still save the other mailbox's threads via saveRefresh. Only when BOTH fail, call recordRefreshIssue with note 'Mail refresh blocked'.",
@@ -361,6 +384,7 @@ const agentRequestOut = z.object({
   mailbox: z.string(),
   excerpt: z.string(),
   draftText: z.string().nullable(),
+  hasAttachment: z.boolean(),
   createdAt: z.string(),
 });
 
@@ -616,7 +640,7 @@ export const Actions = {
 
   createAgentRequest: defineAction({
     description:
-      "Records a Continue with Muse handoff for one email thread and fires it instantly: after the durable insert, it spawns an agent task carrying the request id and the full thread snapshot to open the draft discussion with the user right away and then mark the request handled. If the spawn fails, the unhandled row remains for the watcher backstop.",
+      "Records a Continue with Muse handoff for one email thread and fires it instantly: after the durable insert, it spawns an agent task carrying the request id and the full thread snapshot (including whether the thread has an attachment, so the agent fetches and surfaces it in the main chat) to open the draft discussion with the user right away and then mark the request handled. If the spawn fails, the unhandled row remains for the watcher backstop.",
     request: z.object({
       threadId: z.number().int().positive(),
       sender: z.string().min(1).max(300),
@@ -625,6 +649,7 @@ export const Actions = {
       mailbox: z.string().min(1).max(40),
       preview: z.string().max(8000),
       draftText: z.string().max(4000).optional(),
+      hasAttachment: z.boolean().optional(),
       createdAt: z.string().max(40).optional(),
     }),
     response: z.object({ id: z.number() }),
@@ -635,11 +660,25 @@ export const Actions = {
           id: schema.emailThreads.id,
           externalThreadId: schema.emailThreads.externalThreadId,
           bodyExcerpt: schema.emailThreads.bodyExcerpt,
+          hasAttachment: schema.emailThreads.hasAttachment,
         })
         .from(schema.emailThreads)
         .where(eq(schema.emailThreads.id, args.threadId))
         .limit(1);
       const thread = rows[0];
+      // Authoritative attachment fact: the client flag OR the stored
+      // thread row OR any stored message in the thread. The Charm
+      // cannot open attachments, so this flag is what lets Muse
+      // fetch and surface the attachment in the main chat instead.
+      let hasAttachment = args.hasAttachment ?? false;
+      if (thread?.hasAttachment) hasAttachment = true;
+      if (!hasAttachment && thread) {
+        const msgRows = await db
+          .select({ hasAttachment: schema.emailMessages.hasAttachment })
+          .from(schema.emailMessages)
+          .where(eq(schema.emailMessages.threadId, thread.id));
+        if (msgRows.some((m) => m.hasAttachment)) hasAttachment = true;
+      }
       const createdAt = args.createdAt ? new Date(args.createdAt) : new Date();
       const excerpt = thread?.bodyExcerpt ?? args.preview;
       const result = await db
@@ -653,6 +692,7 @@ export const Actions = {
           mailbox: args.mailbox,
           excerpt,
           draftText: args.draftText ?? null,
+          hasAttachment,
           createdAt: Number.isNaN(createdAt.getTime()) ? new Date() : createdAt,
         })
         .returning({ id: schema.agentRequests.id });
@@ -673,6 +713,11 @@ export const Actions = {
         "",
         "What to do, in order:",
         "1. Open the draft discussion with the user in their main chat immediately: post a message to the user in that main chat that presents this email thread (sender, subject, and the excerpt below), and starts the draft discussion: if an existing draft is included below, present that draft for their review and ask how they want to adjust or send it; if no draft is included, propose a concise starting reply direction and ask what they want the reply to say. Write in your own voice as the assistant. Do NOT send any email yourself, and do not mark anything else done.",
+        ...(hasAttachment
+          ? [
+              "ATTACHMENT: this thread has an attachment (see the snapshot below). The Charm cannot open attachments, so fetch the attachment yourself through the matching mailbox connector (your Gmail connector for a gmail thread, your Outlook connector for an outlook thread) using the external thread id / message id from the snapshot, and surface it to the user in the same main chat discussion: name the file, say what it is, and attach or show its contents there so they can actually use it. If the fetch fails, tell them in that discussion that the thread has an attachment you could not fetch, and name what it appears to be from the email itself.",
+            ]
+          : []),
         `2. Only after that discussion message has actually been posted, invoke this app's markAgentRequestHandled action (artifact slug: email-charm-app) exactly once with { "requestId": ${inserted.id} }. That marks this handoff handled so the watcher backstop does not post it again.`,
         "3. If you cannot post the discussion message (for example the main chat cannot be reached), do NOT call markAgentRequestHandled: leave the request unhandled so the watcher backstop can retry it.",
         "",
@@ -684,6 +729,7 @@ export const Actions = {
         `- Email address: ${args.emailAddress}`,
         `- Subject: ${args.subject}`,
         `- Mailbox: ${args.mailbox}`,
+        `- Has attachment: ${hasAttachment ? "yes" : "no"}`,
         `- Excerpt / preview (thread size is noted at the start when the client supplied it): ${args.preview}`,
         `- Stored excerpt: ${excerpt}`,
         args.draftText
@@ -725,6 +771,7 @@ export const Actions = {
           mailbox: r.mailbox,
           excerpt: r.excerpt,
           draftText: r.draftText,
+          hasAttachment: r.hasAttachment,
           createdAt: r.createdAt.toISOString(),
         })),
       };

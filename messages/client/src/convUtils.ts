@@ -52,6 +52,19 @@ export function channelLabel(c: Conversation): string {
   return c.channels.join(" · ");
 }
 
+/** The snapshot's raw newest timestamp, e.g. "Dec 5, 9:36 PM ET". */
+export const SNAPSHOT_AS_OF_RAW: string =
+  SORTED_CONVERSATIONS[0]?.lastLabel ?? "";
+
+/**
+ * Quiet as-of line derived from the data itself (the newest
+ * conversation's timestamp), so it stays truthful after future
+ * snapshot updates: "As of Dec 5, 9:36 PM".
+ */
+export const AS_OF_LABEL: string = SNAPSHOT_AS_OF_RAW
+  ? `As of ${shortTime(SNAPSHOT_AS_OF_RAW)}`
+  : "As of unknown date";
+
 export function initials(name: string): string {
   const clean = name.replace(/^u\//, "");
   const parts = clean.split(/\s+/).filter(Boolean);

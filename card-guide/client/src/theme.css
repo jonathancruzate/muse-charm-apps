@@ -23,7 +23,9 @@
 }
 
 :root {
-  color-scheme: dark;
+  /* The Charm is locked to dark mode and its WebView auto-darkens pages
+     that do not declare a scheme: declare dark only, in CSS and meta. */
+  color-scheme: dark only;
   /* Charm OLED rule: the page ground is true black in every scheme;
      only rows, cards, and pills carry fills. */
   --bg: #000000;
@@ -43,6 +45,19 @@
 html,
 body {
   background: #000000;
+  /* Standard Charm gesture setup: reliable taps with no double-tap zoom
+     delay (the viewport meta already sets user-scalable=no). */
+  touch-action: manipulation;
+}
+
+/* The same standard setup on the app root itself: no text selection and
+   no tap-highlight flash on the glance surface (contextmenu is blocked
+   on this element in main.tsx). */
+.hatch-space-root {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* Charm tap feedback: fade only, no size or layout change. */

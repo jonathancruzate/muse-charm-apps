@@ -17,12 +17,12 @@ Fork one, swap in your own data source, and make it yours.
 | App | What it does |
 | --- | --- |
 | [muse-dash](muse-dash/) | **Muse Dash (Charm App)** — a glance dashboard of your agent's work: a big needs-you count, topical item groups, status counts, and today's agenda, fed by the same data as a full-size dashboard space. |
-| [maps](maps/) | **Maps (Charm App)** — a live map with GPS follow mode, saved trips, and fully in-app step-by-step navigation: transit directions and turn-by-turn walking directions with per-leg distances and remaining time at your walking pace. |
+| [maps](maps/) | **Maps (Charm App)** — fully self-contained navigation: saved trips with in-app SVG route schematics drawn from stored route data, and step-by-step transit and turn-by-turn walking directions with per-leg distances and remaining time at your walking pace. No live map, no GPS, no external fetches. |
 | [mail](mail/) | **Mail (Charm App)** — physical mail and package pickups: waiting pickups with large scannable QR codes (tap for a full-screen QR), in-transit packages, daily mail, and a durable *mark picked up* action. |
 | [card-guide](card-guide/) | **Card Guide (Charm App)** — answers "which rewards card should I use?" by category and merchant, with quarterly cap progress, your wallet cards, partner upside, and recent misses. |
 | [messages](messages/) | **Messages (Charm App)** — one unified cross-platform conversation list: exactly one row per contact or group chat, newest first, with needs-reply markers and staged drafts. |
 | [email](email/) | **Email (Charm App)** — a unified Gmail + Outlook inbox: one newest-first list across both mailboxes, subject-based threading, and a read view per thread. |
-| [passes](passes/) | **Passes (Charm App)** — a passes wallet for movie tickets and other QR passes: add a pass from a QR payload or an uploaded QR image, tap for a full-screen scannable code, mark used, delete. |
+| [passes](passes/) | **Passes (Charm App)** — a passes wallet for movie tickets and other QR passes: tap for a full-screen scannable code, mark used, delete, and add new passes through an "Ask Muse to add a pass" handoff (there is no on-device form or file picker). |
 
 ## Design principles
 
@@ -42,18 +42,18 @@ Every app in this repo follows the same Charm design system:
   medium neutral grey with light text. Icons stay neutral — the device theme
   color belongs to the device, not the app.
 - **Self-contained.** Nothing external opens from a Charm app: no deep links
-  out, no external embeds, no runtime fetches. Data is embedded or served by
-  the app's own server actions; maps render in-app. (Maps is the one
-  exception, with a live map and device GPS, because a live map cannot be
-  baked in.)
+  out, no external embeds, no runtime fetches, no exceptions. Data is
+  embedded or served by the app's own server actions; maps are drawn
+  in-app as schematics from stored route data.
 - **Fullstack, always.** Every app has a server layer with durable state and
   published actions, so state changes (marking a package picked up, adding a
   pass, syncing dashboard data) persist and stay reachable by the agent.
 
 ## Agent handoff: Continue with Muse
 
-Messages and Email demonstrate the handoff pattern: a **Continue with Muse**
-button in the read view records a durable agent request through the app's own
+Every app in this repo uses the handoff pattern in some form (Messages and
+Email's **Continue with Muse**, Maps / Mail / Card Guide / Passes' **Ask
+Muse** pills): the button records a durable agent request through the app's own
 server action (`createAgentRequest`), confirms in place ("Muse is on it"), and
 fires an agent task carrying the conversation context, so your Muse picks the
 thread up in chat and discusses the draft with you. A polling backstop

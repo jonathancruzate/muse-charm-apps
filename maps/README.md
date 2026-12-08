@@ -1,10 +1,11 @@
 # Maps (Charm App)
 
-A Charm-sized live map and navigation app for the Muse Charm: a live map
-with GPS follow mode, saved trips, and fully in-app step-by-step navigation,
-both transit directions and turn-by-turn walking directions. Nothing opens
-externally; directions, distances, and remaining time are all rendered
-inside the app.
+A Charm-sized navigation app for the Muse Charm that is **fully
+self-contained**: saved trips with in-app SVG route schematics and
+step-by-step transit and walking directions, rendered entirely from
+data stored in the app. There is no live map, no tile host, no GPS or
+geolocation, and no external URL anywhere in the app; navigation is
+manual (Back / Next step), and nothing opens externally.
 
 This is a scrubbed open-source template. **All sample data is fictional:**
 the seed trips run between "Maple Street Home" (100 Maple St) and
@@ -14,34 +15,37 @@ invented coordinates. Replace them with your own places.
 
 ## Features
 
-- **Live map with GPS follow mode.** The map renders with the platform
-  `MapViewer` component (live tiles, dark style). The client watches the
-  device GPS (`navigator.geolocation.watchPosition`, high accuracy) and
-  drops a "You" pin; in follow mode the map recenters on each fix. GPS
-  state is honest: permission denied, unavailable, and stale fixes (older
-  than 30 seconds, shown dimmed) each render their own state. Position
-  lives only in client state; it is never persisted or sent to the server.
-- **Static fallback.** If the live map is unavailable, the app shows
-  `client/src/assets/map-fallback.png` (in this template, a simple
-  generated placeholder image with no real geography) plus the saved
-  place list and map attribution notices.
+- **In-app route schematics.** Each trip draws its own map in-page as
+  inline SVG generated from the trip's stored data: a vertical
+  step-node route line for transit trips, and the decoded stored
+  polyline (downsampled) for walking routes, falling back to the
+  step-node line when no polyline is stored. No map tiles are ever
+  fetched.
 - **Saved trips.** A small durable list of trips (origin/destination
   labels, street addresses, coordinates, mode, duration, distance,
-  status, optional arrive-by time). Add, delete, and set an arrive-by
-  time per trip; the client computes a leave-by time from the stored
-  duration.
+  status, optional arrive-by time). Delete a trip or set its arrive-by
+  time with tap-only steppers; the client computes a leave-by time
+  from the stored duration and the walking pace.
+- **Ask Muse to add a trip.** There is deliberately no on-device add
+  form (the Charm is touch-only, with no working typed address entry).
+  The pill records a durable handoff (`createAgentRequest`, kind
+  `add_trip`, insert-first + instant spawn, same contract as the other
+  Charm app templates): the agent collects the trip details in chat,
+  adds the trip through `addTrip`, and republishes verified route data
+  through `saveSyncResults` when it has it.
 - **Transit navigation.** Tapping a trip opens a step-by-step view: one
   highlighted current step, a tappable list of all steps, Back / Next
-  step controls, trip summary, ETA if you leave now, and leave-by when an
-  arrive-by time is set.
+  step controls, trip summary, ETA if you leave now, and leave-by when
+  an arrive-by time is set.
 - **Turn-by-turn walking navigation.** Every trip also carries a walking
-  route: per-leg steps with distances and a maneuver point (lat/lng) per
-  leg, plus an encoded route polyline drawn on the map as a line overlay.
-  The walker auto-advances when live GPS comes within 30 m of the current
-  leg's maneuver point; manual Next/Back always works. Walking durations
-  are computed client-side from distance at a configurable walking pace
-  (`WALK_MPH` in `client/src/App.tsx`, 3.0 mph in this template), never
-  taken from the routing API's generic pace.
+  route: per-leg steps with distances, plus an encoded route polyline
+  drawn as the walking schematic. Advancement is manual (Next/Back);
+  there is no GPS auto-advance. Walking durations are computed
+  client-side from distance at a configurable walking pace (`WALK_MPH`
+  in `client/src/App.tsx`, 3.0 mph in this template).
+- **Refresh re-reads only.** The refresh control re-reads the app's own
+  stored trips (`listTrips`). It never fetches routes or anything else
+  at runtime.
 - **Widget view.** A compact widget shows the first (commute) trip, its
   duration, and its first step.
 
@@ -55,12 +59,15 @@ invented coordinates. Replace them with your own places.
   route. Each route carries a status (`verified`, `stale`, `unavailable`,
   `unverified`) and a `syncedAt` stamp, so the UI can show a last verified
   time honestly instead of inventing one.
-- `sync_state`: a single row recording the last sync time, status, and
-  message.
+- `sync_state`: a single row recording when stored route data was last
+  republished, with status and message.
+- `agent_requests`: the Ask Muse outbox (migration `0004`): one row
+  per tap, a `kind` (`add_trip`), and a `handled` flag, the single
+  dedupe between the instant spawn and the polling backstop
+  (`listAgentRequests` / `markAgentRequestHandled`).
 
 Steps are JSON arrays of `{ instruction, detail, kind, distanceM?, lat?,
-lng? }`, where `kind` is `walk`, `transit`, or `arrive`, and `lat`/`lng`
-on a walking step are that leg's maneuver point.
+lng? }`, where `kind` is `walk`, `transit`, or `arrive`.
 
 ### Server actions (`server/src/actions.ts`)
 
@@ -70,67 +77,44 @@ on a walking step are that leg's maneuver point.
   To Home) once, when the table is empty, including their sample walking
   routes from `server/src/walkSeed.ts`; also backfills walking data onto
   seeded rows that predate it.
-- `syncTrips`: starts the route refresh (below).
-- `saveSyncResults`: the callback the background sync task reports into.
+- `saveSyncResults`: how the agent republishes route data into stored
+  trips; called by Muse, not the UI, and never fetches anything itself.
   It updates coordinates, durations, distances, steps, and walking data
-  per trip slug. Verified results replace stored values; a failed lookup
-  keeps the last verified values and marks the route `stale` (or
+  per trip slug. Verified results replace stored values; an unavailable
+  result keeps the last verified values and marks the route `stale` (or
   `unavailable` if there never was one). Empty step arrays preserve the
   stored steps.
-- `addTrip`: adds a trip from two street addresses; its route is filled
-  in by the next sync.
+- `addTrip`: adds a trip from two street addresses (agent-only, via the
+  Ask Muse handoff); its route data is filled in when the agent
+  republishes it through `saveSyncResults`.
 - `setTargetArrival`, `deleteTrip`: arrive-by time and removal.
+- `createAgentRequest` / `listAgentRequests` / `markAgentRequestHandled`:
+  the Ask Muse to add a trip handoff described above.
 
-### Daily sync / refresh
+### Where route data comes from
 
-Route data comes from a Google Maps Platform style routing lane:
-geocoding for endpoint coordinates and a routes API for durations,
-distances, and walking steps. Server actions cannot call that API
-directly (the API credential lives behind the host platform's credential
-store, not in this app), so `syncTrips` delegates the lookups to a
-background agent task (`ctx.agent.spawnTask` with an `expectsAction`
-callback): the task runs a Maps CLI with `geocode` and `route`
-operations per trip (once in the trip's own mode, once in `WALK` mode),
-then reports the parsed results back through `saveSyncResults`.
-
-- A managed cron job (`maps-charm-app-daily-sync`, declared in
-  `space.json`) runs `syncTrips` daily; the in-app refresh button calls
-  the same action on demand.
-- Quota or lookup failures are never papered over: the affected trip is
-  reported `unavailable`, its last verified route is kept and marked
-  `stale`, and the sync state records a partial status. The sync never
-  estimates a duration, distance, coordinate, or step.
-- Walking steps come from the `WALK` route response: each step's
-  instruction text, distance, and end location (the maneuver point).
+Only from the agent, never from the app at runtime. When the user adds
+a trip in chat, the agent resolves the addresses and routes with
+whatever mapping tools it has, then stores the results through
+`addTrip` + `saveSyncResults`. Lookup failures are never papered over:
+the affected trip is reported `unavailable`, its last verified route is
+kept and marked `stale`, and the sync state records a partial status.
+Nothing is ever estimated: no duration, distance, coordinate, or step
+is invented by the app or the agent.
 
 ## Adapting it
 
 1. **Replace the sample trips.** Edit the seed in
    `server/src/actions.ts` (`WORK_STEPS`, `HOME_STEPS`, and the
    `ensureSeed` inserts) and the sample walking routes in
-   `server/src/walkSeed.ts`, or delete the seed and use the in-app
-   Add Trip form plus a sync.
-2. **Wire your own Maps data source.** Provide a CLI (or adapt the
-   `startSync` prompt in `actions.ts`) that can:
-   - `geocode --address "<address>"`, returning a result whose
-     `geometry.location` gives `lat`/`lng`;
-   - `route --from "<origin>" --to "<destination>" --mode TRANSIT|WALK`,
-     returning a duration string (e.g. `"1500s"`), `distanceMeters`, an
-     encoded `polyline`, and, for `WALK`, a `steps` array with
-     instruction text, `distanceMeters`, and end locations per step.
-   Keep your API key in your platform's credential store; no key, token,
-   or `.env` value belongs in this repo. Respect your provider's daily
-   quota: the original design caps route lookups per day and treats a
-   quota error as "keep the last verified route", never as a reason to
-   estimate.
-3. **Set your walking pace.** Change `WALK_MPH` in
+   `server/src/walkSeed.ts`, or delete the seed and add trips through
+   the Ask Muse handoff.
+2. **Set your walking pace.** Change `WALK_MPH` in
    `client/src/App.tsx` to your own pace; all walking ETAs and
    remaining-time readouts derive from it.
-4. **Replace the fallback image.** Swap
-   `client/src/assets/map-fallback.png` for a static map image of your
-   own area if you want the offline fallback to be geographically real,
-   and update the alt text and saved-places copy next to it in
-   `App.tsx`.
+3. **Point the handoff at your agent.** Update the spawn-task text in
+   `server/src/actions.ts` (`createAgentRequest`) to match your own
+   agent setup, and keep the insert-first + handled-flag contract.
 
 ## Layout
 
@@ -138,5 +122,6 @@ then reports the parsed results back through `saveSyncResults`.
   the widget view, `src/api.ts` the typed action client).
 - `server/src/`: server actions, Drizzle schema, and the walking-route
   seed.
-- `drizzle/`: SQL migrations for the trips and sync-state tables.
-- `space.json`: the space manifest (name, slug, runtime, managed cron).
+- `drizzle/`: SQL migrations for the trips, sync-state, and
+  agent-requests tables.
+- `space.json`: the space manifest (name, slug, runtime).

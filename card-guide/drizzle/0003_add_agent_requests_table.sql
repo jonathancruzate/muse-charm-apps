@@ -1,0 +1,6 @@
+CREATE TABLE agent_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL,
+  handled INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);

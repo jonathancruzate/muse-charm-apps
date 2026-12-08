@@ -12,11 +12,19 @@ passes such as movie tickets, concert tickets, and membership codes.
 
 ## What it does
 
-- **Add a pass** in two ways:
-  - Type or paste the QR code's text payload, or
-  - Upload an image of the QR code (PNG, JPEG, WebP, or GIF, up to 8 MB).
-  - Each pass also takes a title, an optional venue/place, a date and
-    time, and a detail line (seat, section, order number, and so on).
+- **No on-device add form.** The Charm WebView's file/image picker
+  does not function, so passes are never added by typing or uploading
+  on the device. The list's bottom pill is **Ask Muse to add a
+  pass**: tapping it records a durable handoff (`createAgentRequest`,
+  insert-first) and fires an agent task that opens a conversation in
+  the main chat, where the user provides the title, optional
+  venue/place, date and time, detail line (seat, section, order
+  number), and the QR itself, as payload text or as a photo sent in
+  chat (where uploads work). Muse then adds the pass through the
+  `addPass` action. The pill confirms in place ("Muse is on it,
+  check chat"); if the instant spawn fails, the unhandled request
+  row remains for a polling backstop, and the handled flag is the
+  single dedupe between the two paths.
 - **Pass list, soonest first.** The home view shows a big count of
   upcoming passes, then large tappable rows ordered by event time
   (undated passes, such as membership codes, sort last). Used passes
@@ -44,7 +52,7 @@ client/
   build.mjs         Client bundle build (via @hatch/space-sdk)
   tsconfig.json
   src/
-    App.tsx         List, add, and full-screen scan views
+    App.tsx         List and full-screen scan views, Ask Muse pill
     Widget.tsx      Compact widget view
     api.ts          Typed RPC client (types flow from the server actions)
     passUtils.ts    Ordering, past-pass logic, and date formatting
@@ -53,8 +61,8 @@ server/
   tsconfig.json
   src/
     actions.ts      All server actions (see below)
-    schema.ts       Drizzle schema for the `passes` table
-drizzle/            SQL migrations (0002 creates the `passes` table)
+    schema.ts       Drizzle schema (`passes` + `agent_requests`)
+drizzle/            SQL migrations (0002 creates `passes`, 0003 `agent_requests`)
 seed/
   sample-passes.sql Fictional sample data (see above)
 space.json          Space metadata (name, slug, runtime, targets)
@@ -82,6 +90,12 @@ or an uploaded image. Uploaded images live in the host's blob store
 (`ctx.blobs` in the Muse space runtime); only the blob key is stored
 on the row. No blob data is included in this template.
 
+A second table, `agent_requests`, is the Ask Muse outbox: one row per
+tap of the "Ask Muse to add a pass" button (`kind` = `add_pass`),
+inserted before the instant agent spawn fires so the request is never
+lost; `handled` is the dedupe flag between the instant spawn and the
+polling backstop.
+
 ## Server actions
 
 All actions are defined in `server/src/actions.ts` with
@@ -94,11 +108,26 @@ request/response shapes never drift.
   a display URL; the client (`passUtils.splitPasses`) splits them into
   upcoming (soonest event first, undated last) and past/used.
 - **`addPass({ title, venue?, detail?, eventAt?, qrPayload?, qrImageBase64?, qrImageMimeType? })` → `{ id }`** —
-  Adds one pass. Exactly one QR form is required: a text payload
+  Adds one pass. Called by Muse only (there is no on-device add
+  form): when a ticket confirmation arrives, or when the user
+  provides the pass details in chat after an Ask Muse handoff.
+  Exactly one QR form is required: a text payload
   (1–4000 chars) or a base64 image. Images are MIME-checked
   (PNG/JPEG/WebP/GIF), size-checked (8 MB max), stored via
   `ctx.blobs.put` under a generated `pass-qr/…` key, and only the key
   is saved on the row.
+- **`createAgentRequest({})` → `{ id }`** — Records an Ask Muse to
+  add a pass handoff and fires it instantly: after the durable
+  insert, it spawns an agent task to open the pass-details
+  conversation in the main chat and mark the request handled. If
+  the spawn fails, the unhandled row remains for the polling
+  backstop.
+- **`listAgentRequests({})` → `{ requests }`** — Lists the
+  unhandled Ask Muse handoff requests, oldest first, for the
+  polling backstop.
+- **`markAgentRequestHandled({ requestId })` → `{ ok: true }`** —
+  Marks one Ask Muse handoff request as handled so it no longer
+  lists.
 - **`markPassUsed({ id })` / `markPassUnused({ id })` → `{ ok: true }`** —
   Sets or clears `used_at`.
 - **`deletePass({ id })` → `{ ok: true }`** — Deletes the row and, if
@@ -109,8 +138,8 @@ refresh their pass list.
 
 ## Sample data
 
-The app ships empty by design: passes come only from user input (or
-from whatever host integration calls `addPass`). To see the UI
+The app ships empty by design: passes are added by Muse through
+`addPass` (there is no on-device add form). To see the UI
 populated, apply the fictional seed after migrations:
 
 ```sh

@@ -26,7 +26,11 @@ if (!rootEl) {
 createRoot(rootEl).render(
   <StrictMode>
     <QueryClientProvider client={spaceQueryClient}>
-      <div className="hatch-space-root" data-hatch-space-root>
+      <div
+        className="hatch-space-root"
+        data-hatch-space-root
+        onContextMenu={(e) => e.preventDefault()}
+      >
         {spaceView === "widget" ? <Widget /> : <App />}
       </div>
     </QueryClientProvider>

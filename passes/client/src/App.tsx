@@ -1,15 +1,20 @@
 // Passes (Charm App): a wallet for QR passes at Charm scale.
 //
-// Three views: the pass list (upcoming count as the hero, passes as
-// large pill rows, soonest first, used and past dimmed below), the
-// add flow (title, venue, date and time, detail line, and the QR as
-// pasted text or an uploaded image), and the scan view: tapping a
-// pass opens its QR full screen on white, as large as the screen
-// allows, with mark-used and delete alongside the one Close button.
-// Fully self-contained: QR codes render from the bundled
+// Two views: the pass list (upcoming count as the hero, passes as
+// large pill rows, soonest first, used and past dimmed below), and
+// the scan view: tapping a pass opens its QR full screen on white,
+// as large as the screen allows, with mark-used and delete alongside
+// the one Close button. There is no on-device add form: the Charm
+// WebView's image picker does not function, so the bottom pill is
+// "Ask Muse to add a pass". Tapping it records a durable handoff
+// through createAgentRequest, which fires an agent task to open the
+// pass-details conversation in the main chat, where the user can
+// send the QR as text or as a photo; Muse then adds the pass
+// through the addPass action. The pill confirms in place with
+// "Muse is on it, check chat". QR codes render from the bundled
 // qrcode-generator, uploaded QR images are the app's own blobs.
 
-import { useEffect, useMemo, useState, type ChangeEvent } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
 useMutation,
 useQuery,
@@ -17,26 +22,17 @@ useQueryClient,
 } from "@tanstack/react-query";
 import {
 Check,
-ChevronLeft,
-ImagePlus,
-Plus,
 RotateCcw,
+Sparkles,
 Ticket,
 Trash2,
-Type,
 X,
 } from "lucide-react";
 import qrcode from "qrcode-generator";
-import { fileToBase64 } from "@hatch/space-sdk/client";
-import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
-import type { Actions } from "../../server/src/actions";
-import { api, type ApiRequest } from "./api";
+import { api } from "./api";
 import { formatWhen, splitPasses, type Pass } from "./passUtils";
 
-const FIELDS = actionFields<typeof Actions>();
-
-type AddInput = ApiRequest<typeof api, "addPass">;
-type View = { kind: "list" } | { kind: "add" } | { kind: "scan"; passId: number };
+type View = { kind: "list" } | { kind: "scan"; passId: number };
 
 const TOP_PAD = "max(48px, env(safe-area-inset-top))";
 const SIDE_PAD = 24;
@@ -44,6 +40,8 @@ const SIDE_PAD = 24;
 export function App() {
   const [view, setView] = useState<View>({ kind: "list" });
   const [now, setNow] = useState(() => Date.now());
+  const [askSent, setAskSent] = useState(false);
+  const [askNotice, setAskNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 60_000);
@@ -59,6 +57,18 @@ export function App() {
     [passesQuery.data],
   );
 
+  const askMuse = useMutation({
+    mutationFn: async () => api.createAgentRequest({}),
+    onSuccess: () => {
+      setAskSent(true);
+      setAskNotice(null);
+    },
+    onError: (e) =>
+      setAskNotice(
+        e instanceof Error ? e.message : "That did not send to Muse.",
+      ),
+  });
+
   if (view.kind === "scan") {
     const pass = passes.find((p) => p.id === view.passId);
     if (pass) {
@@ -70,10 +80,6 @@ export function App() {
         />
       );
     }
-  }
-
-  if (view.kind === "add") {
-    return <AddView onDone={() => setView({ kind: "list" })} />;
   }
 
   return (
@@ -126,31 +132,65 @@ export function App() {
       <div
         style={{
           position: "fixed",
-          left: SIDE_PAD,
-          right: SIDE_PAD,
-          bottom: "max(26px, env(safe-area-inset-bottom))",
+          // Inset past the content padding so the pill's lower rim
+          // clears the Charm's 144px corner curve (corner-clip audit:
+          // cap centre + radius must stay inside the corner circle).
+          left: 32,
+          right: 32,
+          bottom: "max(30px, env(safe-area-inset-bottom))",
         }}
       >
+        {askNotice && (
+          <p
+            role="alert"
+            style={{
+              marginBottom: 12,
+              fontSize: 22,
+              color: "#ff9d97",
+              textAlign: "center",
+            }}
+          >
+            {askNotice}
+          </p>
+        )}
         <button
           type="button"
           className="pressable"
-          onClick={() => setView({ kind: "add" })}
+          onClick={() => askMuse.mutate()}
+          disabled={askSent || askMuse.isPending}
+          aria-label={
+            askSent
+              ? "Muse is on it, check chat"
+              : "Ask Muse to add a pass"
+          }
           style={{
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            gap: 12,
+            gap: 10,
             width: "100%",
             height: 96,
+            padding: "0 16px",
             borderRadius: 999,
             background: "var(--primary)",
             color: "var(--primary-text)",
-            fontSize: 31,
+            fontSize: 25,
             fontWeight: 600,
+            lineHeight: 1.2,
+            textAlign: "center",
+            opacity: askMuse.isPending ? 0.6 : 1,
           }}
         >
-          <Plus size={34} strokeWidth={2.5} aria-hidden />
-          Add a pass
+          {askSent ? (
+            <Check size={32} strokeWidth={2.5} aria-hidden />
+          ) : (
+            <Sparkles size={30} aria-hidden />
+          )}
+          {askSent
+            ? "Muse is on it, check chat"
+            : askMuse.isPending
+              ? "Sending…"
+              : "Ask Muse to add a pass"}
         </button>
       </div>
     </div>
@@ -503,9 +543,10 @@ function ScanView({ pass, onClose }: { pass: Pass; onClose: () => void }) {
 
       <div
         style={{
-          paddingLeft: SIDE_PAD,
-          paddingRight: SIDE_PAD,
-          paddingBottom: "max(28px, env(safe-area-inset-bottom))",
+          // Same corner-curve inset as the list's bottom pill.
+          paddingLeft: 32,
+          paddingRight: 32,
+          paddingBottom: "max(30px, env(safe-area-inset-bottom))",
         }}
       >
         {notice && (
@@ -625,355 +666,6 @@ function ScanView({ pass, onClose }: { pass: Pass; onClose: () => void }) {
           Close
         </button>
       </div>
-    </div>
-  );
-}
-
-function AddView({ onDone }: { onDone: () => void }) {
-  const queryClient = useQueryClient();
-  const [title, setTitle] = useState("");
-  const [venue, setVenue] = useState("");
-  const [detail, setDetail] = useState("");
-  const [date, setDate] = useState(() =>
-    new Date().toLocaleDateString("en-CA"),
-  );
-  const [time, setTime] = useState("");
-  const [mode, setMode] = useState<"text" | "image">("text");
-  const [payload, setPayload] = useState("");
-  const [imageFile, setImageFile] = useState<File | null>(null);
-  const [imagePreview, setImagePreview] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const save = useMutation({
-    mutationFn: async (input: AddInput) => api.addPass(input),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["passes"] });
-      onDone();
-    },
-    onError: (e) =>
-      setError(e instanceof Error ? e.message : "The pass did not save."),
-  });
-
-  function handleImagePick(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0] ?? null;
-    setImageFile(file);
-    setImagePreview((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return file ? URL.createObjectURL(file) : null;
-    });
-  }
-
-  async function handleSave() {
-    setError(null);
-    if (!title.trim()) {
-      setError("Give the pass a title.");
-      return;
-    }
-    const input: AddInput = { title: title.trim() };
-    if (venue.trim()) input.venue = venue.trim();
-    if (detail.trim()) input.detail = detail.trim();
-    if (date) {
-      input.eventAt = new Date(`${date}T${time || "12:00"}:00`).toISOString();
-    }
-    if (mode === "text") {
-      if (!payload.trim()) {
-        setError("Paste the code text, or switch to Use a photo.");
-        return;
-      }
-      input.qrPayload = payload.trim();
-    } else {
-      if (!imageFile) {
-        setError("Choose the QR image, or switch to Type the code.");
-        return;
-      }
-      const { dataBase64, mimeType } = await fileToBase64(imageFile);
-      input.qrImageBase64 = dataBase64;
-      input.qrImageMimeType = mimeType;
-    }
-    save.mutate(input);
-  }
-
-  const labelStyle = {
-    display: "block",
-    marginBottom: 8,
-    fontSize: 22,
-    color: "var(--dim)",
-  } as const;
-  const inputStyle = {
-    width: "100%",
-    minHeight: 64,
-    padding: "14px 18px",
-    borderRadius: 20,
-    background: "var(--surface)",
-    color: "var(--text)",
-    fontSize: 27,
-    border: "none",
-    outline: "none",
-  } as const;
-
-  return (
-    <div
-      className="min-h-screen"
-      style={{ background: "var(--bg)", color: "var(--text)" }}
-    >
-      <main
-        style={{
-          paddingTop: TOP_PAD,
-          paddingLeft: SIDE_PAD,
-          paddingRight: SIDE_PAD,
-          paddingBottom: 40,
-        }}
-      >
-        <button
-          type="button"
-          className="pressable"
-          onClick={onDone}
-          aria-label="Back to passes"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            height: 64,
-            padding: "0 22px 0 14px",
-            borderRadius: 999,
-            background: "#707070",
-            color: "#f5f6fa",
-            fontSize: 24,
-            fontWeight: 600,
-          }}
-        >
-          <ChevronLeft size={28} aria-hidden />
-          Back
-        </button>
-
-        <h2 style={{ marginTop: 26, fontSize: 30, fontWeight: 600 }}>
-          Add a pass
-        </h2>
-
-        <div className="flex flex-col" style={{ gap: 22, marginTop: 24 }}>
-          <div>
-            <label htmlFor="pass-title" style={labelStyle}>
-              Title
-            </label>
-            <input
-              id="pass-title"
-              aria-label="Title"
-              {...FIELDS.addPass.title}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Movie or event name"
-              style={inputStyle}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="pass-venue" style={labelStyle}>
-              Place
-            </label>
-            <input
-              id="pass-venue"
-              aria-label="Place"
-              {...FIELDS.addPass.venue}
-              value={venue}
-              onChange={(e) => setVenue(e.target.value)}
-              placeholder="Theater or venue"
-              style={inputStyle}
-            />
-          </div>
-
-          <div style={{ display: "flex", gap: 12 }}>
-            <div style={{ flex: 1.15, minWidth: 0 }}>
-              <label htmlFor="pass-date" style={labelStyle}>
-                Date
-              </label>
-              <input
-                id="pass-date"
-                type="date"
-                aria-label="Date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                style={{ ...inputStyle, fontSize: 24 }}
-              />
-            </div>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <label htmlFor="pass-time" style={labelStyle}>
-                Time
-              </label>
-              <input
-                id="pass-time"
-                type="time"
-                aria-label="Time"
-                value={time}
-                onChange={(e) => setTime(e.target.value)}
-                style={{ ...inputStyle, fontSize: 24 }}
-              />
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="pass-detail" style={labelStyle}>
-              Detail
-            </label>
-            <input
-              id="pass-detail"
-              aria-label="Detail"
-              {...FIELDS.addPass.detail}
-              value={detail}
-              onChange={(e) => setDetail(e.target.value)}
-              placeholder="Seat, section, or order number"
-              style={inputStyle}
-            />
-          </div>
-
-          <div>
-            <span style={labelStyle}>QR code</span>
-            <div style={{ display: "flex", gap: 12 }} role="group" aria-label="QR code source">
-              <button
-                type="button"
-                className="pressable"
-                onClick={() => setMode("text")}
-                aria-pressed={mode === "text"}
-                style={{
-                  display: "flex",
-                  flex: 1,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 10,
-                  height: 72,
-                  borderRadius: 999,
-                  background: mode === "text" ? "var(--primary)" : "var(--surface-dim)",
-                  color: mode === "text" ? "var(--primary-text)" : "var(--text)",
-                  fontSize: 24,
-                  fontWeight: 600,
-                }}
-              >
-                <Type size={26} aria-hidden />
-                Type the code
-              </button>
-              <button
-                type="button"
-                className="pressable"
-                onClick={() => setMode("image")}
-                aria-pressed={mode === "image"}
-                style={{
-                  display: "flex",
-                  flex: 1,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 10,
-                  height: 72,
-                  borderRadius: 999,
-                  background: mode === "image" ? "var(--primary)" : "var(--surface-dim)",
-                  color: mode === "image" ? "var(--primary-text)" : "var(--text)",
-                  fontSize: 24,
-                  fontWeight: 600,
-                }}
-              >
-                <ImagePlus size={26} aria-hidden />
-                Use a photo
-              </button>
-            </div>
-
-            {mode === "text" ? (
-              <textarea
-                aria-label="QR code text"
-                value={payload}
-                onChange={(e) => setPayload(e.target.value)}
-                maxLength={FIELDS.addPass.qrPayload.maxLength}
-                placeholder="Paste the code text here"
-                rows={3}
-                style={{ ...inputStyle, marginTop: 14, minHeight: 110, fontSize: 24, resize: "vertical" }}
-              />
-            ) : (
-              <div style={{ marginTop: 14 }}>
-                <label
-                  htmlFor="pass-qr-image"
-                  className="pressable"
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: 12,
-                    width: "100%",
-                    height: 96,
-                    borderRadius: 999,
-                    background: "var(--surface)",
-                    color: "var(--text)",
-                    fontSize: 26,
-                    fontWeight: 600,
-                    cursor: "pointer",
-                  }}
-                >
-                  <ImagePlus size={30} color="var(--accent)" aria-hidden />
-                  {imageFile ? "Choose a different image" : "Choose QR image"}
-                </label>
-                <input
-                  id="pass-qr-image"
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp,image/gif"
-                  onChange={handleImagePick}
-                  style={{ display: "none" }}
-                />
-                {imagePreview && (
-                  <div
-                    style={{
-                      marginTop: 14,
-                      padding: 14,
-                      background: "#ffffff",
-                      borderRadius: 20,
-                    }}
-                  >
-                    <img
-                      src={imagePreview}
-                      alt="QR image you picked"
-                      style={{
-                        display: "block",
-                        width: "100%",
-                        maxHeight: 240,
-                        objectFit: "contain",
-                      }}
-                    />
-                  </div>
-                )}
-                {imageFile && (
-                  <p
-                    className="line-clamp-1"
-                    style={{ marginTop: 10, fontSize: 22, color: "var(--dim)" }}
-                  >
-                    {imageFile.name}
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {error && (
-          <p role="alert" style={{ marginTop: 22, fontSize: 22, color: "#ff9d97" }}>
-            {error}
-          </p>
-        )}
-
-        <button
-          type="button"
-          className="pressable"
-          onClick={() => void handleSave()}
-          disabled={save.isPending}
-          style={{
-            width: "100%",
-            height: 96,
-            marginTop: 28,
-            borderRadius: 999,
-            background: "var(--primary)",
-            color: "var(--primary-text)",
-            fontSize: 31,
-            fontWeight: 600,
-            opacity: save.isPending ? 0.6 : 1,
-          }}
-        >
-          {save.isPending ? "Saving…" : "Save pass"}
-        </button>
-      </main>
     </div>
   );
 }

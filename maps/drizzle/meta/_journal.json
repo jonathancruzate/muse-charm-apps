@@ -22,6 +22,13 @@
       "when": 1796633874684,
       "tag": "0003_add_walking_route_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796669683244,
+      "tag": "0004_add_agent_requests_table",
+      "breakpoints": true
     }
   ]
 }

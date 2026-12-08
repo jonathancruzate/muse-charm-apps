@@ -1,10 +1,16 @@
-/* Email (Charm App) theme: dark-first on true black, per the Charm
-   design system. Slate-blue pill rows; two button tiers per the
-   final pill mapping: action pills are white (pale near-white,
+/* Email (Charm App) theme: dark-only on true black, per the Charm
+   design system (device is locked to dark mode; declaring
+   `dark only` stops the WebView auto-darkening the page).
+   Measured device: 480x480 viewport, 144px squircle corners,
+   camera keep-clear x 176-304 / y 0-64 — layout keeps the
+   fleet-verified 48px top inset and 24px sides inside that.
+   Slate-blue pill rows; two button tiers per the final pill
+   mapping: action pills are white (true neutral near-white,
    dark neutral label/icon), Close/dismiss pills are medium
-   neutral grey (light neutral label/icon). Icons stay neutral in
-   both tiers. System font throughout; largest headers are system
-   semibold at the Charm scale. */
+   neutral grey (light neutral label/icon). Icons stay neutral
+   in both tiers. No pink, magenta, or lavender tints anywhere.
+   System font throughout; largest headers are system semibold
+   at the Charm scale. */
 @import "tailwindcss";
 @import "tailwindcss-safe-area";
 
@@ -30,14 +36,17 @@
 }
 
 :root {
-  color-scheme: dark;
+  color-scheme: dark only;
   --bg: #000000;
   --surface: #2c3a52;
   --surface-dim: #171f2e;
   --text: #f5f6fa;
   --dim: #a7b2c6;
   --border: #2c3a52;
-  --accent: #ef6fd6;
+  /* Neutral near-white only: no pink/magenta/lavender tints.
+     The unread dot and empty-state glyph use this neutral so
+     no tinted accent fill appears anywhere in the app. */
+  --accent: #f5f6fa;
   --primary: #f2eee6;
   --primary-text: #17171c;
   --action: #f2eee6;
@@ -54,9 +63,18 @@
 }
 
 @layer base {
+  html {
+    /* Standard Charm gesture setup: manipulation disables
+       double-tap zoom so double-tap and long-press stay
+       reliable; overscroll stays inside the app. */
+    touch-action: manipulation;
+    overscroll-behavior: none;
+  }
+
   body {
     background: var(--bg);
     color: var(--text);
+    touch-action: manipulation;
     font-family:
       system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
       sans-serif;
@@ -68,6 +86,18 @@
   summary,
   input:not([type="checkbox"], [type="radio"]) {
     min-height: 2rem;
+  }
+
+  /* Standard Charm setup on the app root: manipulation touch
+     (set on html/body above, repeated here so the root itself
+     carries it), no text selection on long-press, and no tap
+     highlight flash. Context menu is blocked in App.tsx. */
+  [data-generated-space-root],
+  .hatch-space-root {
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
   }
 }
 

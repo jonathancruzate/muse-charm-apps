@@ -19,6 +19,10 @@ the full picture:
   each, and sample point balances, including partners to avoid.
 - **Recent misses**: places where a non-optimal card was used and how
   much value was missed, so the routing sticks next time.
+- **Ask Muse to update guide**: a pill by the data-as-of line. The
+  guide is a snapshot; tapping the pill hands a refresh to Muse
+  (durable agent request + instant agent task), which rewrites the
+  whole dataset through the `updateGuide` action. See Server actions.
 
 The design is a Charm app: OLED true-black page, large slate rows,
 white action pills, and a grey Close pill on detail views. Tapping any
@@ -54,6 +58,7 @@ One row of snapshot metadata plus six stored sets, all in
 | `partners` | Transfer partners: name, standing tag, balance note, value per point |
 | `misses` | Recent misses: label and missed amount |
 | `wallet_cards` | Wallet cards: name, last-4, trailing spend, transaction count, role |
+| `agent_requests` | Ask Muse outbox: one row per "Ask Muse to update guide" tap (`kind`, `handled` dedupe flag, `created_at`) |
 
 Display strings (spend labels, rate labels, left-at-cap text) are
 stored as text, so the seed is the single source of what the app
@@ -61,8 +66,8 @@ shows; there is no recomputation at read time.
 
 ## Server actions
 
-Both actions live in `server/src/actions.ts` and return the same
-full-guide response shape:
+All actions live in `server/src/actions.ts`. `seedGuide`, `getGuide`,
+and `updateGuide` return the same full-guide response shape:
 
 - **`seedGuide`** — the seed entry point (the client's equivalent of
   a `getState` bootstrap). It runs `seedIfEmpty`: if `guide_meta` is
@@ -74,6 +79,20 @@ full-guide response shape:
 - **`getGuide`** — reads everything back in stored sort order
   (meta, locations, categories, caps, partners, misses, wallet
   cards) and returns it in the response shape the client renders.
+- **`updateGuide`** — replaces the entire dataset (meta, locations,
+  categories, caps, partners, misses, and wallet cards) in one call
+  and returns the stored guide. Called by Muse when refreshing the
+  guide, e.g. after an Ask Muse handoff.
+- **`createAgentRequest`** — the "Ask Muse to update guide" pill
+  under the data-as-of line: inserts the request row first, then
+  spawns an agent task that refreshes the guide from the parent Card
+  Rewards space and the spend sources behind it, writes it through
+  `updateGuide`, confirms the new as-of date in the main chat, and
+  marks the request handled. If the spawn fails, the unhandled row
+  remains for the polling backstop.
+- **`listAgentRequests` / `markAgentRequestHandled`** — the polling
+  backstop's read and close for unhandled handoffs; the handled flag
+  is the single dedupe between the instant spawn and the backstop.
 
 ## Make it yours
 

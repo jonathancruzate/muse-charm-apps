@@ -78,6 +78,20 @@ export const misses = sqliteTable("misses", {
   amountLabel: text("amount_label").notNull(),
 });
 
+// The Ask Muse outbox: one row per tap of the "Ask Muse to
+// update guide" button, inserted before the instant agent spawn
+// fires so the request is never lost. `kind` marks the request
+// type ("update_guide"); `handled` is the single dedupe flag
+// between the instant spawn and the polling backstop.
+export const agentRequests = sqliteTable("agent_requests", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  kind: text("kind").notNull(),
+  handled: integer("handled", { mode: "boolean" }).notNull().default(false),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
 export const walletCards = sqliteTable("wallet_cards", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   sort: integer("sort").notNull(),

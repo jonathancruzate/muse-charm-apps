@@ -22,6 +22,13 @@ No real email, real address, or real account data is included.
 - **Read** — the thread's messages, latest first, each with sender,
   subject, and excerpt, plus any staged draft. The **Continue with Muse**
   button hands the thread to the agent (below).
+- **Attachments are labeled, never opened.** A thread or message with an
+  attachment shows a plain "Has attachment" label (paperclip glyph, no
+  button) on the list row, in the read-view header, and on the message
+  card, because the Charm cannot open attachments. The fact travels
+  with the Continue with Muse handoff (below), so the agent fetches
+  the attachment through the mailbox connector and surfaces it in the
+  chat discussion instead.
 - **Widget** (`client/src/Widget.tsx`) — the unread count and, at larger
   sizes, the newest thread's sender and subject.
 
@@ -43,7 +50,8 @@ Drizzle / SQLite, migrations in `drizzle/`, schema in
   `outlook_unread_is_floor`), and the last refresh-issue stamp.
 - `agent_requests` — the Continue with Muse outbox: one row per tap,
   carrying a snapshot of the thread (sender, address, subject, mailbox,
-  excerpt, any draft) and a `handled` flag.
+  excerpt, any draft, and a `has_attachment` flag — migration `0004`)
+  and a `handled` flag.
 
 ## Threading
 
@@ -115,7 +123,12 @@ Tapping **Continue with Muse** in the read view calls
    with the user in their main chat right away (presenting the draft for
    review, or proposing a reply direction when there is none) and then
    call `markAgentRequestHandled` for that id. The agent never sends
-   email itself.
+   email itself. The request also carries the thread's attachment fact,
+   resolved authoritatively at insert time (the client flag OR the
+   stored thread row OR any stored message in the thread); when a
+   thread has an attachment, the spawned task additionally instructs
+   the agent to fetch it through the matching mailbox connector and
+   surface it in the same chat discussion.
 3. **Falls back safely** — if the spawn fails, the row stays unhandled
    and a watcher polling `listAgentRequests` picks it up. The `handled`
    flag is the single dedupe mechanism, so the instant path and the

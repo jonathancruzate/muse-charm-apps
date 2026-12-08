@@ -1,15 +1,23 @@
 // Actions for Card Guide (Charm App).
 //
-// A glance app answering "which rewards card should I use?" by
-// category and merchant. The guide's data lives in this app's own
-// server storage and is seeded once, idempotently, by `seedGuide`
-// with the fictional sample data below; `getGuide` (exposed to the
-// client as `getState`-style read, here named getGuide) reads it back.
-// Replace the sample rows in `seedIfEmpty` with your own cards,
-// routings, caps, partners, and misses to make it yours.
+// The guide's data lives in this artifact's own server storage,
+// seeded once (idempotently) with the fictional sample dataset in
+// seedIfEmpty below; `getGuide` reads it back and `seedGuide`
+// performs the first seed. Replace the sample dataset with your own
+// cards to make it yours.
+//
+// The guide is a snapshot, so the app carries an update path: the
+// "Ask Muse to update guide" pill records a durable handoff
+// through `createAgentRequest` (insert-first, then an instant
+// `ctx.agent.spawnTask` to the main chat; the unhandled row is the
+// polling backstop's pickup via `listAgentRequests`, and the
+// handled flag is the single dedupe mechanism). The spawned agent
+// refreshes the data from the parent Card Rewards space and the
+// spend sources behind it and writes it back through
+// `updateGuide`, which replaces the whole dataset in one call.
 
 import { defineAction, z, type ActionsModule, type Ctx } from "@hatch/space-sdk";
-import { asc } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import * as schema from "./schema";
 
 const tone = z.enum(["accent", "success", "destructive", "neutral"]);
@@ -95,6 +103,104 @@ const guideResponse = z.object({
 });
 
 type GuideResponse = z.infer<typeof guideResponse>;
+
+const idResponse = z.object({ id: z.number() });
+const okResponse = z.object({ ok: z.literal(true) });
+
+const agentRequestOut = z.object({
+  id: z.number(),
+  kind: z.string(),
+  createdAt: z.string(),
+});
+
+const listRequestsResponse = z.object({
+  requests: z.array(agentRequestOut),
+});
+
+// The full replacement dataset for `updateGuide`: the same shapes
+// `getGuide` returns, minus ids (stored order is array order).
+const updateGuideRequest = z.object({
+  meta: z.object({
+    dataAsOf: z.string().trim().min(1).max(80),
+    periodLabel: z.string().trim().min(1).max(160),
+    missedTotal: z.string().trim().min(1).max(40),
+  }),
+  locations: z
+    .array(
+      z.object({
+        merchant: z.string().trim().min(1).max(120),
+        tag: z.string().trim().max(80).nullable().optional(),
+        spendLabel: z.string().trim().min(1).max(120),
+        actionPrefix: z.string().trim().max(40).optional(),
+        cardRef: z.string().trim().min(1).max(160),
+        pct: z.string().trim().min(1).max(20),
+        pctLabel: z.string().trim().min(1).max(120),
+        pctTone: tone,
+        hero: z.boolean().optional(),
+      }),
+    )
+    .max(50),
+  categories: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(80),
+        tag: z.string().trim().max(40).nullable().optional(),
+        cardRef: z.string().trim().min(1).max(160),
+        cardSuffix: z.string().trim().max(40).nullable().optional(),
+        pct: z.string().trim().min(1).max(20),
+        pctLabel: z.string().trim().min(1).max(120),
+        pctTone: tone,
+      }),
+    )
+    .max(20),
+  caps: z
+    .array(
+      z.object({
+        title: z.string().trim().min(1).max(200),
+        usedLabel: z.string().trim().min(1).max(40),
+        capLabel: z.string().trim().min(1).max(40),
+        pctUsed: z.number().int().min(0).max(100),
+        usedText: z.string().trim().min(1).max(80),
+        leftText: z.string().trim().min(1).max(160),
+        hasBar: z.boolean().optional(),
+      }),
+    )
+    .max(20),
+  partners: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(80),
+        tag: z.string().trim().max(80).nullable().optional(),
+        tagTone: tone,
+        meta: z.string().trim().min(1).max(200),
+        valueLabel: z.string().trim().min(1).max(60),
+        valueSub: z.string().trim().min(1).max(60),
+        valueTone: tone,
+      }),
+    )
+    .max(20),
+  misses: z
+    .array(
+      z.object({
+        label: z.string().trim().min(1).max(160),
+        amountLabel: z.string().trim().min(1).max(60),
+      }),
+    )
+    .max(20),
+  walletCards: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(80),
+        last4: z.string().trim().min(1).max(12),
+        spendLabel: z.string().trim().min(1).max(40),
+        txCount: z.number().int().min(0),
+        role: z.string().trim().min(1).max(400),
+      }),
+    )
+    .max(20),
+});
+
+type UpdateGuideRequest = z.infer<typeof updateGuideRequest>;
 
 async function readGuide(ctx: Ctx): Promise<GuideResponse> {
   const db = ctx.db<typeof schema>();
@@ -233,10 +339,114 @@ async function seedIfEmpty(ctx: Ctx): Promise<boolean> {
   return true;
 }
 
+async function replaceGuide(ctx: Ctx, data: UpdateGuideRequest): Promise<void> {
+  const db = ctx.db<typeof schema>();
+  await db.delete(schema.guideMeta);
+  await db.delete(schema.locations);
+  await db.delete(schema.categories);
+  await db.delete(schema.caps);
+  await db.delete(schema.partners);
+  await db.delete(schema.misses);
+  await db.delete(schema.walletCards);
+
+  await db.insert(schema.guideMeta).values({
+    dataAsOf: data.meta.dataAsOf,
+    periodLabel: data.meta.periodLabel,
+    missedTotal: data.meta.missedTotal,
+    footerText: "",
+  });
+
+  if (data.locations.length > 0) {
+    await db.insert(schema.locations).values(
+      data.locations.map((loc, i) => ({
+        sort: i + 1,
+        merchant: loc.merchant,
+        tag: loc.tag ?? null,
+        spendLabel: loc.spendLabel,
+        actionPrefix: loc.actionPrefix ?? "Use",
+        cardRef: loc.cardRef,
+        pct: loc.pct,
+        pctLabel: loc.pctLabel,
+        pctTone: loc.pctTone,
+        hero: loc.hero ? 1 : 0,
+      })),
+    );
+  }
+
+  if (data.categories.length > 0) {
+    await db.insert(schema.categories).values(
+      data.categories.map((cat, i) => ({
+        sort: i + 1,
+        name: cat.name,
+        tag: cat.tag ?? null,
+        meta: null,
+        cardRef: cat.cardRef,
+        cardSuffix: cat.cardSuffix ?? null,
+        pct: cat.pct,
+        pctLabel: cat.pctLabel,
+        pctTone: cat.pctTone,
+      })),
+    );
+  }
+
+  if (data.caps.length > 0) {
+    await db.insert(schema.caps).values(
+      data.caps.map((cap, i) => ({
+        sort: i + 1,
+        title: cap.title,
+        usedLabel: cap.usedLabel,
+        capLabel: cap.capLabel,
+        pctUsed: cap.pctUsed,
+        usedText: cap.usedText,
+        leftText: cap.leftText,
+        hasBar: cap.hasBar === false ? 0 : 1,
+      })),
+    );
+  }
+
+  if (data.partners.length > 0) {
+    await db.insert(schema.partners).values(
+      data.partners.map((partner, i) => ({
+        sort: i + 1,
+        name: partner.name,
+        tag: partner.tag ?? null,
+        tagTone: partner.tagTone,
+        meta: partner.meta,
+        valueLabel: partner.valueLabel,
+        valueSub: partner.valueSub,
+        valueTone: partner.valueTone,
+      })),
+    );
+  }
+
+  if (data.misses.length > 0) {
+    await db.insert(schema.misses).values(
+      data.misses.map((miss, i) => ({
+        sort: i + 1,
+        label: miss.label,
+        amountLabel: miss.amountLabel,
+      })),
+    );
+  }
+
+  if (data.walletCards.length > 0) {
+    await db.insert(schema.walletCards).values(
+      data.walletCards.map((card, i) => ({
+        sort: i + 1,
+        name: card.name,
+        last4: card.last4,
+        spendLabel: card.spendLabel,
+        txCount: card.txCount,
+        role: card.role,
+      })),
+    );
+  }
+}
+
 export const Actions = {
   seedGuide: defineAction({
     description:
-      "Seeds the Card Guide sample data once, if empty, and returns the full guide.",
+      "Seeds the Card Guide data once, if empty, from the fictional sample dataset, and returns the full guide.",
     request: z.object({}),
     response: guideResponse,
     async handler(ctx): Promise<GuideResponse> {
@@ -252,6 +462,107 @@ export const Actions = {
     response: guideResponse,
     async handler(ctx): Promise<GuideResponse> {
       return readGuide(ctx);
+    },
+  }),
+
+  updateGuide: defineAction({
+    description:
+      "Replaces the entire Card Guide dataset (meta as-of/period labels, locations, categories, caps, partners, misses, and wallet cards) in one call and returns the stored guide. Called by Muse when refreshing the guide, e.g. after an Ask Muse to update guide handoff.",
+    request: updateGuideRequest,
+    response: guideResponse,
+    async handler(ctx, args): Promise<GuideResponse> {
+      await replaceGuide(ctx, args);
+      ctx.invalidateQueries();
+      return readGuide(ctx);
+    },
+  }),
+
+  createAgentRequest: defineAction({
+    description:
+      "Records an Ask Muse to update guide handoff and fires it instantly: after the durable insert, it spawns an agent task that refreshes the guide from the parent Card Rewards space and the spend sources behind it, writes it through updateGuide, confirms the new as-of date in the main chat, and marks the request handled. If the spawn fails, the unhandled row remains for the polling backstop.",
+    request: z.object({}),
+    response: idResponse,
+    async handler(ctx): Promise<z.infer<typeof idResponse>> {
+      const db = ctx.db<typeof schema>();
+      const metaRows = await db.select().from(schema.guideMeta).limit(1);
+      const currentAsOf = metaRows[0]?.dataAsOf ?? "unknown";
+      const result = await db
+        .insert(schema.agentRequests)
+        .values({ kind: "update_guide" })
+        .returning({ id: schema.agentRequests.id });
+      const inserted = result[0];
+      if (!inserted) {
+        throw new Error("createAgentRequest: insert returned no rows");
+      }
+      ctx.invalidateQueries();
+      // Instant firing: spawn the refresh task at tap time. The
+      // durable row above is inserted first, so if this spawn fails
+      // the unhandled row remains and the polling backstop
+      // (listAgentRequests) picks it up. The handled flag is the
+      // single dedupe mechanism: whichever path completes the
+      // refresh first marks the row handled, and the other path
+      // then sees no unhandled row.
+      const handoffTask = [
+        `Ask Muse handoff from Card Guide (Charm App), request id ${inserted.id}. The user tapped "Ask Muse to update guide" in the Card Guide app. This was fired instantly at tap time; act on it now.`,
+        "",
+        "What to do, in order:",
+        "1. Refresh the guide data: read the parent Card Rewards space's current data through its published actions, together with the spend sources behind it (trailing-90-day card spend, merchant routings, quarterly cap usage, partner balances, and recent misses), the same sources the Card Rewards refresh uses. Do not invent values: every figure in the refreshed dataset comes from those sources.",
+        `2. Write the refreshed dataset into this app through its updateGuide action in one call: meta (dataAsOf, periodLabel, missedTotal), locations, categories, caps, partners, misses, and walletCards, in display order.`,
+        "3. Post a short confirmation to the user in the main chat, in your own voice, saying the Card Guide was updated and naming the new data-as-of date from the refreshed meta.",
+        `4. Only after the updateGuide write has succeeded and the confirmation has actually been posted, invoke this app's markAgentRequestHandled action exactly once with { "requestId": ${inserted.id} }. That marks this handoff handled so the polling backstop does not run it again.`,
+        "5. If the refresh or the confirmation cannot be completed (for example a source is unreachable), do NOT call markAgentRequestHandled: leave the request unhandled so the backstop can retry it.",
+        "",
+        `- Request id: ${inserted.id}`,
+        "- Kind: update_guide",
+        `- Guide data as of before this request: ${currentAsOf}`,
+      ].join("\n");
+      try {
+        await ctx.agent.spawnTask(handoffTask, {
+          expectsAction: "markAgentRequestHandled",
+          dedupeKey: `card-guide-charm-handoff-${inserted.id}`,
+        });
+      } catch {
+        // Spawn failed: leave the row unhandled for the backstop.
+      }
+      return { id: inserted.id };
+    },
+  }),
+
+  listAgentRequests: defineAction({
+    description:
+      "Lists the unhandled Ask Muse handoff requests, oldest first, for the polling backstop.",
+    request: z.object({}),
+    response: listRequestsResponse,
+    async handler(ctx): Promise<z.infer<typeof listRequestsResponse>> {
+      const db = ctx.db<typeof schema>();
+      const rows = await db
+        .select()
+        .from(schema.agentRequests)
+        .where(eq(schema.agentRequests.handled, false))
+        .orderBy(asc(schema.agentRequests.id));
+      return {
+        requests: rows.map((r) => ({
+          id: r.id,
+          kind: r.kind,
+          createdAt: r.createdAt.toISOString(),
+        })),
+      };
+    },
+  }),
+
+  markAgentRequestHandled: defineAction({
+    description:
+      "Marks one Ask Muse handoff request as handled so it no longer lists.",
+    request: z.object({ requestId: z.number().int().positive() }),
+    response: okResponse,
+    async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
+      const db = ctx.db<typeof schema>();
+      await db
+        .update(schema.agentRequests)
+        .set({ handled: true })
+        .where(eq(schema.agentRequests.id, args.requestId));
+      ctx.invalidateQueries();
+      return { ok: true as const };
     },
   }),
 } satisfies ActionsModule;

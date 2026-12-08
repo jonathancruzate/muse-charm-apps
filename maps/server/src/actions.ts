@@ -195,43 +195,6 @@ async function ensureSeed(ctx: Ctx): Promise<void> {
   }
 }
 
-async function startSync(ctx: Ctx): Promise<{ started: boolean; message: string }> {
-  const db = ctx.db<typeof schema>();
-  const rows = await db.select().from(schema.trips).orderBy(asc(schema.trips.sortOrder));
-  if (rows.length === 0) return { started: false, message: "No trips to sync yet." };
-  const lines = rows
-    .map(
-      (t) =>
-        `- slug "${t.slug}": geocode "${t.originAddress}" and "${t.destAddress}", then route --mode ${t.mode} from the origin address to the destination address, and also route --mode WALK between the same two addresses for the walking directions.`,
-    )
-    .join("\n");
-  const result = await ctx.agent.spawnTask(
-    [
-      "Refresh the saved trips in the Maps (Charm App) space using your configured Google Maps Platform lane only.",
-      "Use your Maps data source CLI, which must expose two operations: geocode --address \"<address>\" and route --from \"<origin>\" --to \"<destination>\" --mode <MODE> (see the README, Adapting, for the expected output shape).",
-      "Trips to refresh:",
-      lines,
-      "For each trip, report: slug, originLat, originLng, destLat, destLng from the geocode geometry.location, durationSec (parse the route duration string like \"1500s\" to an integer number of seconds), distanceM from the route, and status \"verified\" when both geocode and route succeeded.",
-      "Walking directions: for the WALK route call, the CLI output's route.steps array holds the real turn-by-turn steps. Report them as walkSteps: for each step, instruction is the first line of the step's instruction text, detail is any remaining lines joined with \" · \" (empty string when there are none), kind is \"walk\", distanceM is the step's distanceMeters, and lat/lng are the step's endLat/endLng (the maneuver point at the end of that leg). Also report walkDistanceM (the WALK route's distanceMeters), walkPolyline (the WALK route's polyline string), and walkStatus \"verified\" when the WALK call succeeded.",
-      "If a call returns a quota error (403/429 about quota) or fails, report that trip with status \"unavailable\" (or walkStatus \"unavailable\" when only the WALK call failed) and no invented numbers. Never estimate a duration, a distance, a coordinate, or a step.",
-      "Keep each trip's existing saved transit steps; do not invent new transit step-by-step instructions. Pass steps as an empty array for trips you update so the stored steps are preserved by omission handling: actually, omit the steps field entirely by passing steps: [] only if you have real steps from the route response; the save action keeps stored steps when the array is empty.",
-    ].join("\n"),
-    { expectsAction: "saveSyncResults", dedupeKey: "maps-sync-trips" },
-  );
-  if (!result.ok) {
-    await db
-      .update(schema.syncState)
-      .set({ lastStatus: "failed", lastMessage: result.error })
-      .where(eq(schema.syncState.id, 1));
-    return { started: false, message: "Sync could not start. Saved routes are still shown." };
-  }
-  await db
-    .update(schema.syncState)
-    .set({ lastStatus: "running", lastMessage: "Refreshing routes from Google Maps." })
-    .where(eq(schema.syncState.id, 1));
-  return { started: true, message: "Refreshing routes. Times update here when the check finishes." };
-}
-
 const listResponse = z.object({
   trips: z.array(tripSchema),
   sync: z.object({
@@ -246,7 +209,7 @@ type OkResponse = z.infer<typeof okResponse>;
 
 export const Actions = {
   ensureSeed: defineAction({
-    description: "Seeds the saved sample home and office trips once, if the trips table is empty.",
+    description: "Seeds the saved home and work trips once, if the trips table is empty.",
     request: z.object({}),
     response: okResponse,
     handler: async (ctx): Promise<OkResponse> => {
@@ -276,18 +239,8 @@ export const Actions = {
     },
   }),
 
-  syncTrips: defineAction({
-    description: "Starts a background refresh of every saved trip's geocodes and live route times through the Google Maps Platform lane.",
-    request: z.object({}),
-    response: z.object({ started: z.boolean(), message: z.string() }),
-    handler: async (ctx) => {
-      await ensureSeed(ctx);
-      return startSync(ctx);
-    },
-  }),
-
   saveSyncResults: defineAction({
-    description: "Saves route and geocode results gathered by the sync task; called by the background agent, not the UI.",
+    description: "Saves route data republished by Muse into the stored trips; called by Muse, not the UI, and never fetches anything itself.",
     request: z.object({
       results: z.array(
         z.object({
@@ -369,8 +322,8 @@ export const Actions = {
           lastMessage:
             args.message ??
             (anyUnavailable
-              ? "Google Maps quota or lookup failed for one trip. Its last verified time is kept and marked."
-              : "Routes refreshed from Google Maps."),
+              ? "One trip could not be updated. Its last saved time is kept and marked."
+              : "Saved routes updated."),
         })
         .where(eq(schema.syncState.id, 1));
       ctx.invalidateQueries();
@@ -379,7 +332,7 @@ export const Actions = {
   }),
 
   addTrip: defineAction({
-    description: "Adds a saved trip from two street addresses; its route is filled in by the next sync.",
+    description: "Adds a saved trip from two street addresses; its route data is filled in when Muse republishes it through the save action. Called by Muse only (there is no on-device add form): when the user provides the trip details in chat after an Ask Muse handoff.",
     request: z.object({
       name: z.string().trim().min(1).max(60),
       originAddress: z.string().trim().min(3).max(200),
@@ -442,6 +395,101 @@ export const Actions = {
     handler: async (ctx, args): Promise<{ ok: true }> => {
       const db = ctx.db<typeof schema>();
       await db.delete(schema.trips).where(eq(schema.trips.slug, args.slug));
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
+
+  createAgentRequest: defineAction({
+    description:
+      "Records an Ask Muse to add a trip handoff and fires it instantly: after the durable insert, it spawns an agent task to open a conversation in the main chat asking the user for the trip name and from/to places, then mark the request handled. If the spawn fails, the unhandled row remains for the polling backstop.",
+    request: z.object({}),
+    response: z.object({ id: z.number() }),
+    async handler(ctx): Promise<{ id: number }> {
+      await ensureSeed(ctx);
+      const db = ctx.db<typeof schema>();
+      const result = await db
+        .insert(schema.agentRequests)
+        .values({ kind: "add_trip" })
+        .returning({ id: schema.agentRequests.id });
+      const inserted = result[0];
+      if (!inserted) {
+        throw new Error("createAgentRequest: insert returned no rows");
+      }
+      ctx.invalidateQueries();
+      // Instant firing: spawn the conversation task at tap time. The
+      // durable row above is inserted first, so if this spawn fails
+      // the unhandled row remains and the polling backstop
+      // (listAgentRequests) picks it up. The handled flag is the
+      // single dedupe mechanism: whichever path (instant task or
+      // backstop) opens the conversation first marks the row
+      // handled, and the other path then sees no unhandled row, so
+      // the conversation can never double-post.
+      const handoffTask = [
+        `Ask Muse handoff from Maps (Charm App), request id ${inserted.id}. The user tapped "Ask Muse to add a trip" in the Maps app. This was fired instantly at tap time; act on it now.`,
+        "",
+        "What to do, in order:",
+        "1. Open a conversation with the user in their main chat immediately: post a message to the user in that main chat, in your own voice as the assistant, asking them for the trip details: the trip name, where it starts (the from place, a street address or a place name they use), where it goes (the to place), and whether it is mainly transit or walking. The Charm is touch-only with no working typed address entry, so the details must be collected here in chat.",
+        `2. Only after that message has actually been posted, invoke this app's markAgentRequestHandled action (artifact slug: maps-charm-app) exactly once with { "requestId": ${inserted.id} }. That marks this handoff handled so the polling backstop does not post it again.`,
+        "3. If you cannot post the message (for example the main chat cannot be reached), do NOT call markAgentRequestHandled: leave the request unhandled so the backstop can retry it.",
+        "4. When the user replies in the main chat with the trip details, add the trip by invoking this app's addTrip action (artifact slug: maps-charm-app) with the name, originAddress, destAddress, and mode (TRANSIT unless they said walking), resolving place names to full street addresses yourself where you can, and confirm in the main chat that the trip was added. If you already hold verified route steps or times for it, save them through the app's save action; do not fetch routes at runtime on the app's behalf.",
+        "",
+        `- Request id: ${inserted.id}`,
+        "- Kind: add_trip",
+      ].join("\n");
+      try {
+        await ctx.agent.spawnTask(handoffTask, {
+          expectsAction: "markAgentRequestHandled",
+          dedupeKey: `maps-charm-handoff-${inserted.id}`,
+        });
+      } catch {
+        // Spawn failed: leave the row unhandled for the backstop.
+      }
+      return { id: inserted.id };
+    },
+  }),
+
+  listAgentRequests: defineAction({
+    description:
+      "Lists the unhandled Ask Muse handoff requests, oldest first, for the polling backstop.",
+    request: z.object({}),
+    response: z.object({
+      requests: z.array(
+        z.object({
+          id: z.number(),
+          kind: z.string(),
+          createdAt: z.string(),
+        }),
+      ),
+    }),
+    async handler(ctx) {
+      const db = ctx.db<typeof schema>();
+      const rows = await db
+        .select()
+        .from(schema.agentRequests)
+        .where(eq(schema.agentRequests.handled, false))
+        .orderBy(asc(schema.agentRequests.id));
+      return {
+        requests: rows.map((r) => ({
+          id: r.id,
+          kind: r.kind,
+          createdAt: r.createdAt.toISOString(),
+        })),
+      };
+    },
+  }),
+
+  markAgentRequestHandled: defineAction({
+    description:
+      "Marks one Ask Muse handoff request as handled so it no longer lists.",
+    request: z.object({ requestId: z.number().int().positive() }),
+    response: okResponse,
+    handler: async (ctx, args): Promise<{ ok: true }> => {
+      const db = ctx.db<typeof schema>();
+      await db
+        .update(schema.agentRequests)
+        .set({ handled: true })
+        .where(eq(schema.agentRequests.id, args.requestId));
       ctx.invalidateQueries();
       return { ok: true };
     },

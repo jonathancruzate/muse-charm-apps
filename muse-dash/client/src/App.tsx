@@ -394,7 +394,12 @@ function Home({
             <ItemRow key={`${ref.area}-${ref.item.headline}`} itemRef={ref} onOpen={onOpen} />
           ))}
         </div>
-        <div className="mt-auto" style={{ paddingTop: 24 }}>
+        {/* Corner-clip audit: at the pill's vertical centre (~72px from
+            the stage bottom) the 144px squircle boundary sits at x≈19.3,
+            so the pill's edge at the page's 20px inset clears by <1px.
+            This wrapper's extra 4px inline inset is the one targeted
+            fix; every other element cleared the clip with room. */}
+        <div className="mt-auto" style={{ paddingTop: 24, paddingInline: 4 }}>
           <WhitePill label="Review" onClick={onReview} />
         </div>
       </section>
@@ -578,7 +583,12 @@ export function App() {
     setView({ name: "item", ref, from });
 
   return (
-    <div className="min-h-dvh" style={{ background: "#000000", color: INK }}>
+    <div
+      id="stage"
+      className="min-h-dvh"
+      style={{ background: "#000000", color: INK }}
+      onContextMenu={(e) => e.preventDefault()}
+    >
       {stateQuery.isPending ? (
         <div
           className="grid min-h-dvh place-items-center px-5"

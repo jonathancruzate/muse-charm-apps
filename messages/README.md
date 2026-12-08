@@ -27,6 +27,18 @@ single glanceable view.
   - **Continue with Muse**: hands the conversation to the user's
     Muse agent to discuss the draft (see the handoff contract below).
   - **Close**: returns to the list.
+  A short line under the message notes that photos, videos, Snaps,
+  and shares mentioned in a summary are viewable by asking Muse
+  through that handoff; the Charm app itself displays text only.
+- **As-of line and snapshot updates.** The main view carries a quiet
+  as-of line computed from the data itself (the newest conversation's
+  timestamp, e.g. "As of Dec 5, 9:36 PM"), so it always tells the
+  truth about the snapshot. An **Ask Muse to update Messages**
+  pill records a durable update request (`createUpdateRequest`,
+  kind `update_messages`, same insert-first + spawn contract) whose
+  agent task re-extracts the conversation source, republishes the
+  app with the fresh snapshot, and reports the new as-of time in the
+  main chat.
 - **Widget.** `client/src/Widget.tsx` renders the needs-reply count
   and the newest conversation's name and channel, with no scrolling.
 
@@ -58,6 +70,9 @@ app and need no runtime fetch, cron, or sync.
   parsing `lastLabel` (month/day/time; the sample labels are all from
   one Oct to Dec season, so a month/day/time key sorts correctly).
 - `NEEDS_REPLY`: the subset with `kind === "Needs a reply"`.
+- `AS_OF_LABEL`: the as-of line derived from the newest
+  conversation's `lastLabel` (`SNAPSHOT_AS_OF_RAW`), so the label
+  updates itself whenever the snapshot is regenerated.
 - Helpers: `shortTime` (drops the trailing ` ET`), `channelLabel`
   (joins channels), and `initials` (avatar initials).
 
@@ -68,6 +83,7 @@ The only persisted server state is the agent-request queue.
 | Column | Meaning |
 | --- | --- |
 | `id` | Auto-increment primary key |
+| `kind` | Request type: `continue` (Continue with Muse) or `update_messages` (Ask Muse to update Messages); added by migration `0003` with default `continue` |
 | `conversation_name` | Conversation the request is about |
 | `channel` | Channel label snapshot at tap time |
 | `latest_message` | Latest-message snapshot at tap time |
@@ -77,12 +93,16 @@ The only persisted server state is the agent-request queue.
 
 ## Server actions and the Continue with Muse handoff
 
-`server/src/actions.ts` exposes three actions (typed end to end; the
+`server/src/actions.ts` exposes four actions (typed end to end; the
 client calls them through `client/src/api.ts`):
 
 - `createAgentRequest({ conversationName, channel, latestMessage, draftText, createdAt? }) -> { id }`
-- `listAgentRequests({}) -> { requests }`: unhandled requests only,
-  newest first.
+- `createUpdateRequest({ asOfLabel, createdAt? }) -> { id }`: the
+  Ask Muse to update Messages handoff; records a
+  `kind: "update_messages"` row in the same queue and spawns the
+  re-extract-and-republish task described above.
+- `listAgentRequests({}) -> { requests }`: unhandled requests of
+  both kinds, newest first.
 - `markAgentRequestHandled({ id }) -> { ok: true }`
 
 ### Handoff contract
@@ -153,8 +173,11 @@ Feed it your own conversation snapshot:
    conversations with no triage label.
 3. Stage a draft in `draft` / `draftLabel` for any conversation you
    want the read view to offer a Continue with Muse handoff for.
-4. Regenerate the snapshot whenever your source data changes; there
-   is deliberately no runtime sync, so the app stays self-contained.
+4. Regenerate the snapshot whenever your source data changes; the
+   app itself deliberately does no runtime sync, so it stays
+   self-contained. Freshness arrives through the agent instead: the
+   Ask Muse to update Messages handoff re-extracts and republishes
+   the snapshot, and the as-of line updates itself from the new data.
 5. Update `space.json` (name/slug) and the spawn-task text in
    `server/src/actions.ts` to point the handoff at your own agent
    setup.

@@ -9,8 +9,11 @@
 // and the read view (latest message and staged draft in large
 // type, the Continue with Muse handoff button, one Close pill).
 // Fully self-contained: the conversations are the app's own
-// build-time snapshot (fictional sample data in this template);
-// the only server calls are the app's own agent-request actions.
+// build-time snapshot of the Messages space, labeled with a quiet
+// as-of line computed from the newest conversation; the only
+// server calls are the app's own agent-request actions (Continue
+// with Muse per conversation, and Ask Muse to update Messages
+// for a fresh snapshot).
 
 import { useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
@@ -18,7 +21,9 @@ import { Check, Sparkles } from "lucide-react";
 import { api } from "./api";
 import type { Conversation } from "./conversations";
 import {
+AS_OF_LABEL,
 NEEDS_REPLY,
+SNAPSHOT_AS_OF_RAW,
 SORTED_CONVERSATIONS,
 channelLabel,
 initials,
@@ -34,6 +39,8 @@ export function App() {
   const [view, setView] = useState<View>({ kind: "main" });
   const [sentNames, setSentNames] = useState<ReadonlySet<string>>(new Set());
   const [sendError, setSendError] = useState<string | null>(null);
+  const [updateSent, setUpdateSent] = useState(false);
+  const [updateError, setUpdateError] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
 
   const sendRequest = useMutation({
@@ -51,6 +58,25 @@ export function App() {
     },
     onError: (error) => {
       setSendError(
+        error instanceof Error
+          ? error.message
+          : "That did not go through. Try again.",
+      );
+    },
+  });
+
+  const updateRequest = useMutation({
+    mutationFn: async () =>
+      await api.createUpdateRequest({
+        asOfLabel: SNAPSHOT_AS_OF_RAW,
+        createdAt: new Date().toISOString(),
+      }),
+    onSuccess: () => {
+      setUpdateError(null);
+      setUpdateSent(true);
+    },
+    onError: (error) => {
+      setUpdateError(
         error instanceof Error
           ? error.message
           : "That did not go through. Try again.",
@@ -115,6 +141,9 @@ export function App() {
           <p style={{ marginTop: 8, fontSize: 27, color: "var(--dim)" }}>
             need a reply
           </p>
+          <p style={{ marginTop: 6, fontSize: 22, color: "var(--dim)" }}>
+            {AS_OF_LABEL}
+          </p>
         </section>
 
         <div
@@ -153,6 +182,67 @@ export function App() {
         >
           See all conversations
         </button>
+
+        <button
+          type="button"
+          className="pressable"
+          aria-label="Ask Muse to update Messages"
+          disabled={updateSent || updateRequest.isPending}
+          onClick={() => updateRequest.mutate()}
+          style={{
+            marginTop: 14,
+            width: "100%",
+            minHeight: 96,
+            borderRadius: 999,
+            border: "none",
+            background: "var(--primary)",
+            color: "var(--primary-text)",
+            fontSize: 31,
+            fontWeight: 600,
+            cursor: updateSent ? "default" : "pointer",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 12,
+            opacity: updateRequest.isPending ? 0.6 : 1,
+          }}
+        >
+          <span
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 12,
+              maxWidth: "100%",
+              padding: "0 8px",
+            }}
+          >
+            {updateSent ? (
+              <Check size={32} aria-hidden="true" style={{ flexShrink: 0 }} />
+            ) : (
+              <Sparkles
+                size={32}
+                aria-hidden="true"
+                style={{ flexShrink: 0 }}
+              />
+            )}
+            <span style={{ textAlign: "center", lineHeight: 1.15 }}>
+              {updateSent
+                ? "Muse is on it, check chat"
+                : updateRequest.isPending
+                  ? "Sending…"
+                  : "Ask Muse to update Messages"}
+            </span>
+          </span>
+        </button>
+        {updateError ? (
+          <p
+            role="alert"
+            style={{ marginTop: 12, fontSize: 22, color: "#e0655f" }}
+          >
+            {updateError}
+          </p>
+        ) : null}
 
         {/* The one unified list. */}
         <div ref={listRef} style={{ scrollMarginTop: 24 }}>
@@ -403,6 +493,9 @@ function ReadView({
         </h3>
         <p style={{ marginTop: 8, fontSize: 27, lineHeight: 1.4 }}>
           {conversation.what}
+        </p>
+        <p style={{ marginTop: 10, fontSize: 22, lineHeight: 1.4, color: "var(--dim)" }}>
+          Photos, videos, Snaps, and shares mentioned here: ask Muse below to see them.
         </p>
 
         <h3

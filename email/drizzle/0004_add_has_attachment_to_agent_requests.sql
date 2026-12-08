@@ -1,0 +1,1 @@
+ALTER TABLE agent_requests ADD COLUMN has_attachment INTEGER NOT NULL DEFAULT 0;

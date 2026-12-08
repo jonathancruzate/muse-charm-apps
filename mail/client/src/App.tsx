@@ -1,11 +1,21 @@
 // Mail (Charm App): a native Charm glance app for physical mail.
 //
 // Glance: hero count of waiting packages, the two newest pickups as slate
-// pill rows, a one-tap Pickup QR row, and a white View all pill. Pickup
-// detail sheet: large QR on a pure-white tile, PIN, a white "Mark picked
-// up" pill, and a grey Close pill. Picked-up pickups move to a dimmed
-// Picked up section with an undo. Full list (View all): every waiting
-// pickup, in-transit packages, mail days, open returns, picked up.
+// pill rows, a one-tap Pickup QR row, a white View all pill, and a white
+// "Ask Muse to add a pickup" pill. Pickup detail sheet: large QR on a
+// pure-white tile, PIN, a white "Mark picked up" pill, and a grey Close
+// pill. Picked-up pickups move to a dimmed Picked up section with an
+// undo. Full list (View all): every waiting pickup (with its own Ask
+// Muse pill at the end of the section), in-transit packages, mail
+// days, open returns, picked up.
+//
+// QR codes are data-driven: getState resolves each pickup row's own
+// stored QR image to qrImageUrl, so pickups Muse adds at runtime show
+// their QR in the sheet and the full-screen view with no rebuild.
+// There is no on-device add form and no camera, scanner, or file
+// picker: the Ask Muse pill records a durable handoff through
+// createAgentRequest, which fires an agent task to pull the newest
+// delivery from the live mail sources and add it via addPickup.
 //
 // Design: local-charm-design skill. Page ground true black #000000, main
 // rows slate blue #2c3a52, action pills white, Close grey, neutral icons,
@@ -21,21 +31,12 @@ Package,
 PackageCheck,
 QrCode,
 RotateCcw,
+Sparkles,
 Truck,
 Undo2,
 X,
 } from "lucide-react";
 import { api, type ApiResponse } from "./api";
-
-import qrSample from "./assets/qr-sample.png";
-
-// Every sample pickup points at the one bundled sample QR image, which
-// encodes only the harmless text "SAMPLE-PICKUP-0000". In a private
-// deployment, add one PNG per real pickup here and key it by the file
-// name stored in that pickup's qr_asset column.
-const QR_BY_ASSET: Record<string, string> = {
-  "qr-sample.png": qrSample,
-};
 
 type State = ApiResponse<typeof api, "getState">;
 type Pickup = State["waiting"][number];
@@ -70,6 +71,66 @@ function fmtMailDay(date: string): string {
 
 function pickupTitle(p: Pickup): string {
   return p.contents ?? "Package";
+}
+
+// The QR tile used in the detail sheet: the pickup's own QR image on a
+// pure-white tile. A pickup whose QR image is missing (never saved)
+// shows a plain message on the tile instead of a broken image.
+function PickupQrTile({
+  pickup,
+  onShowQr,
+}: {
+  pickup: Pickup;
+  onShowQr: () => void;
+}) {
+  if (!pickup.qrImageUrl) {
+    return (
+      <div
+        style={{
+          background: "#ffffff",
+          borderRadius: 28,
+          padding: 18,
+          width: "100%",
+          boxSizing: "border-box",
+        }}
+      >
+        <p
+          style={{
+            fontSize: 24,
+            color: "#333333",
+            textAlign: "center",
+            margin: "48px 12px",
+            lineHeight: 1.4,
+          }}
+        >
+          No QR code saved for this pickup yet. Ask Muse to add it again
+          from the delivery notice.
+        </p>
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={onShowQr}
+      aria-label="Open QR code full screen"
+      style={{
+        background: "#ffffff",
+        border: "none",
+        borderRadius: 28,
+        padding: 18,
+        width: "100%",
+        cursor: "pointer",
+        display: "block",
+      }}
+    >
+      <img
+        src={pickup.qrImageUrl}
+        alt={`Pickup QR code, PIN ${pickup.pin}`}
+        style={{ width: "100%", display: "block" }}
+      />
+    </button>
+  );
 }
 
 const rowStyle: React.CSSProperties = {
@@ -137,6 +198,73 @@ function PickupRow({
   );
 }
 
+// The white Ask Muse pill: one tap records the add-a-pickup handoff;
+// once sent it confirms in place and disables so it can't double-fire.
+function AskMusePill({
+  sent,
+  sending,
+  notice,
+  onAsk,
+}: {
+  sent: boolean;
+  sending: boolean;
+  notice: string | null;
+  onAsk: () => void;
+}) {
+  return (
+    <div style={{ marginTop: 16 }}>
+      {notice && (
+        <p
+          role="alert"
+          style={{
+            fontSize: 22,
+            color: "#ff9d97",
+            textAlign: "center",
+            margin: "0 4px 12px",
+          }}
+        >
+          {notice}
+        </p>
+      )}
+      <button
+        type="button"
+        onClick={onAsk}
+        disabled={sent || sending}
+        aria-label={
+          sent ? "Muse is on it, check chat" : "Ask Muse to add a pickup"
+        }
+        style={{
+          background: "#f5f6fa",
+          color: "#14181f",
+          border: "none",
+          borderRadius: 999,
+          minHeight: 96,
+          width: "100%",
+          fontSize: 31,
+          fontWeight: 600,
+          cursor: "pointer",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 12,
+          opacity: sending ? 0.6 : 1,
+        }}
+      >
+        {sent ? (
+          <Check size={32} color="#14181f" />
+        ) : (
+          <Sparkles size={30} color="#14181f" />
+        )}
+        {sent
+          ? "Muse is on it, check chat"
+          : sending
+            ? "Sending…"
+            : "Ask Muse to add a pickup"}
+      </button>
+    </div>
+  );
+}
+
 function SectionName({ children }: { children: React.ReactNode }) {
   return (
     <h2
@@ -161,6 +289,8 @@ export function App() {
   const [view, setView] = useState<"glance" | "all">("glance");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [qrPickupId, setQrPickupId] = useState<string | null>(null);
+  const [askSent, setAskSent] = useState(false);
+  const [askNotice, setAskNotice] = useState<string | null>(null);
 
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: ["mail-state"] });
@@ -176,6 +306,17 @@ export function App() {
     onSuccess: invalidate,
     onError: () => {},
   });
+  const askMuse = useMutation({
+    mutationFn: async () => await api.createAgentRequest({}),
+    onSuccess: () => {
+      setAskSent(true);
+      setAskNotice(null);
+    },
+    onError: (e) =>
+      setAskNotice(
+        e instanceof Error ? e.message : "That did not send to Muse.",
+      ),
+  });
 
   const data = state.data;
   const allPickups = data ? [...data.waiting, ...data.pickedUp] : [];
@@ -185,11 +326,17 @@ export function App() {
 
   return (
     <div
+      // Standard Charm setup: long-press must never summon a context
+      // menu on the device; touch handling lives in theme.css.
+      onContextMenu={(e) => e.preventDefault()}
       style={{
         background: "#000000",
         color: "#f2f5fa",
         minHeight: "100vh",
         fontFamily: "system-ui, -apple-system, sans-serif",
+        touchAction: "manipulation",
+        userSelect: "none",
+        WebkitTapHighlightColor: "transparent",
       }}
     >
       <main
@@ -318,6 +465,13 @@ export function App() {
               View all
             </button>
 
+            <AskMusePill
+              sent={askSent}
+              sending={askMuse.isPending}
+              notice={askNotice}
+              onAsk={() => askMuse.mutate()}
+            />
+
             {data.pickedUp.length > 0 && (
               <>
                 <SectionName>Picked up</SectionName>
@@ -347,6 +501,13 @@ export function App() {
                 />
               ))}
             </div>
+
+            <AskMusePill
+              sent={askSent}
+              sending={askMuse.isPending}
+              notice={askNotice}
+              onAsk={() => askMuse.mutate()}
+            />
 
             <SectionName>On the way</SectionName>
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -522,11 +683,25 @@ export function App() {
             cursor: "pointer",
           }}
         >
-          <img
-            src={QR_BY_ASSET[qrPickup.qrAsset]}
-            alt={`Pickup QR code, PIN ${qrPickup.pin}`}
-            style={{ width: "94%", maxWidth: 600, display: "block" }}
-          />
+          {qrPickup.qrImageUrl ? (
+            <img
+              src={qrPickup.qrImageUrl}
+              alt={`Pickup QR code, PIN ${qrPickup.pin}`}
+              style={{ width: "94%", maxWidth: 600, display: "block" }}
+            />
+          ) : (
+            <p
+              style={{
+                fontSize: 24,
+                color: "#333333",
+                textAlign: "center",
+                margin: "0 32px",
+                lineHeight: 1.4,
+              }}
+            >
+              No QR code saved for this pickup yet.
+            </p>
+          )}
         </div>
       )}
     </div>
@@ -615,18 +790,23 @@ function PickupSheet({
           margin: "0 auto",
         }}
       >
+        {/* The 14px left inset keeps the title's first glyph clear of
+            the 144px corner curve: at the sheet's 22px side padding the
+            glyph's top-left (x≈24, y≈56) falls outside the squircle
+            (distance ≈149 from the (144,144) curve centre); inset to
+            x≈38 it sits at distance ≈137, inside the clip. */}
         <h2
           style={{
             ...clamp2,
             fontSize: 30,
             fontWeight: 700,
             lineHeight: 1.3,
-            margin: "0 0 6px",
+            margin: "0 0 6px 14px",
           }}
         >
           {pickupTitle(pickup)}
         </h2>
-        <p style={{ fontSize: 22, color: "#c3ccd9", margin: "0 0 20px" }}>
+        <p style={{ fontSize: 22, color: "#c3ccd9", margin: "0 0 20px 14px" }}>
           {pickup.packageCount}{" "}
           {pickup.packageCount === 1 ? "package" : "packages"} ·{" "}
           {pickup.locations} · {fmtDay(pickup.deliveredAt)}
@@ -644,26 +824,7 @@ function PickupSheet({
           ) : null}
         </p>
 
-        <button
-          type="button"
-          onClick={onShowQr}
-          aria-label="Open QR code full screen"
-          style={{
-            background: "#ffffff",
-            border: "none",
-            borderRadius: 28,
-            padding: 18,
-            width: "100%",
-            cursor: "pointer",
-            display: "block",
-          }}
-        >
-          <img
-            src={QR_BY_ASSET[pickup.qrAsset]}
-            alt={`Pickup QR code, PIN ${pickup.pin}`}
-            style={{ width: "100%", display: "block" }}
-          />
-        </button>
+        <PickupQrTile pickup={pickup} onShowQr={onShowQr} />
 
         <div
           style={{

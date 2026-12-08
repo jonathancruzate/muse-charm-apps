@@ -31,7 +31,9 @@
 }
 
 :root {
-  color-scheme: dark;
+  /* The Charm is locked to dark mode and its WebView auto-darkens
+     pages that do not declare a scheme, so declare dark only. */
+  color-scheme: dark only;
   --bg: #000000;
   --surface: #2c3a52;
   --surface-dim: #171f2e;
@@ -52,6 +54,10 @@
 
 @layer base {
   body {
+    /* Standard Charm gesture setup: manipulation touch-action keeps
+       single tap, double tap, and long-press reliable and stops
+       double-tap zoom from eating taps. */
+    touch-action: manipulation;
     background: var(--bg);
     color: var(--text);
     font-family:
@@ -66,6 +72,21 @@
   input:not([type="checkbox"], [type="radio"]) {
     min-height: 2rem;
   }
+}
+
+/* Standard Charm setup on the app root: reliable tap gestures, no
+   long-press text selection or tap flash outside form fields. */
+#stage {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#stage input,
+#stage textarea {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 /* Tap feedback: fade only, no size or layout change (~300ms). */

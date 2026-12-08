@@ -15,6 +15,13 @@
       "when": 1796631948912,
       "tag": "0002_agent_requests_replace_entries",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796669670231,
+      "tag": "0003_add_update_requests",
+      "breakpoints": true
     }
   ]
 }

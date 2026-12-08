@@ -2,10 +2,12 @@
 @import "tailwindcss-safe-area";
 
 /* Mail (Charm App) is a native Charm glance app: the page ground is OLED
-   true black in every scheme (governing skill: local-charm-design). Only
-   rows, cards, and pills carry fills. */
+   true black in every scheme (governing skill: local-muse-charm-apps). Only
+   rows, cards, and pills carry fills. The Charm is locked to dark mode
+   and its WebView auto-darkens pages that don't declare a scheme, so the
+   scheme is declared "dark only" here and in the index.html meta tag. */
 :root {
-  color-scheme: dark;
+  color-scheme: dark only;
   --bg: #000000;
   --surface: #2c3a52;
   --text: #f2f5fa;
@@ -25,12 +27,24 @@ body {
   background: #000000;
 }
 
-/* Charm tap feedback: fade only, no size or layout change (~300ms). */
+/* Charm tap feedback: fade only, no size or layout change (~300ms).
+   touch-action: manipulation is the standard Charm gesture setup: it
+   removes the double-tap zoom delay so taps, double taps, and
+   long-presses register reliably. */
 @layer base {
+  /* Standard Charm setup on the app root: manipulation touch action,
+     no text selection, no tap highlight flash. */
+  [data-hatch-space-root] {
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
   button,
   [role="button"] {
     transition: opacity 300ms ease, filter 300ms ease;
     -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
   }
   button:active,
   [role="button"]:active {
