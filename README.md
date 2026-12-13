@@ -101,3 +101,7 @@ jdtimothy.
 
 [MIT](LICENSE) — © 2026 jonathancruzate
 ([github.com/jonathancruzate](https://github.com/jonathancruzate)).
+
+## Install with Muse
+
+Give your Muse this prompt: "Install the Muse Charm app templates I want from https://github.com/jonathancruzate/muse-charm-apps, read the README, set them up for me, and show me how to use them."
