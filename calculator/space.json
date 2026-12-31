@@ -1,0 +1,15 @@
+{
+  "description": "A calculator for every screen: keypad, scientific panel, copy result, history, tip calculator, and unit converter, laid out for the Muse Charm, phone, tablet, desktop, Samsung DeX, and home-screen widget from one Space.",
+  "entry": "client/dist/index.html",
+  "managedCronJobs": [],
+  "name": "Calculator",
+  "platformVersion": 33,
+  "runtime": "typescript",
+  "slug": "calculator",
+  "targets": [
+    "mobile",
+    "desktop",
+    "widget",
+    "charm"
+  ]
+}

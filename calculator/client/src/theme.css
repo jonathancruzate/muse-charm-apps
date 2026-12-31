@@ -1,0 +1,289 @@
+/* Calculator palette note (Phase 2, Dec 31, 2026):
+   Icon: icon.webp, a beige calculator with a blue display and
+   red, green, and yellow keys; the display is the icon's
+   dominant, meaningful color.
+   Seed: #6C8FB3 (the display blue, sampled from the icon: its
+   most frequent blue, HCT hue 249.5, chroma 29.9, tone 58.1).
+   Scheme: material-color-utilities SchemeTonalSpot, spec 2025,
+   contrast 0.0, run on that seed. This Space is one of the
+   fleet's blue family (weather, mail, repos, calculator,
+   contact-matching); it keeps its own icon blue as the seed
+   and lets the scheme's tone and chroma mapping differentiate
+   it, no other Space's seed is borrowed.
+   The app is dark only (Wear/Charm AMOLED design), so the dark
+   scheme is the applied one; the light scheme from the same
+   run (primary #3a6287, on-primary #f7f9ff, primary container
+   #abd3fd, secondary container #d5e4f7, surface #f8f9fe,
+   on-surface #2d333a) is recorded here only and changes no
+   rendering. The scheme is applied only through M3 color roles
+   below: primary, secondary, tertiary in that emphasis order,
+   their containers with paired on colors, and surfaces from
+   the neutral and neutral-variant palettes (dark neutrals
+   here, with the ground staying the dark scheme's true-black
+   surface container lowest). The raw seed hex is never used
+   in the UI. The legacy aliases --bg, --surface,
+   --surface-pressed, --surface-inset, --text, --dim, --border,
+   --accent, --accent-dark, and --on-accent map onto those
+   same roles (surface containers, on-surface, on-surface
+   variant, outline variant, primary, primary container,
+   on-primary).
+   Semantic and data colors are never themed: --danger and the
+   clear-key reds (#d93e36, #b02f29) in this file and the error
+   text red (#E5484D in App.tsx) keep their fixed values,
+   byte-identical to before this retheme. */
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+:root {
+  color-scheme: dark only;
+  --primary: #acc9ea;
+  --on-primary: #25425d;
+  --primary-container: #385571;
+  --on-primary-container: #d0e5ff;
+  --secondary: #b9c8da;
+  --on-secondary: #344150;
+  --secondary-container: #2f3d4b;
+  --on-secondary-container: #b2c1d3;
+  --tertiary: #e1dcff;
+  --on-tertiary: #4f4b74;
+  --tertiary-container: #d1ccfd;
+  --on-tertiary-container: #46436b;
+  --surface-dim: #0c0e12;
+  --surface-bright: #272d33;
+  --surface-container-lowest: #000000;
+  --surface-container-low: #101418;
+  --surface-container: #161a1f;
+  --surface-container-high: #1b2026;
+  --surface-container-highest: #21262d;
+  --on-surface: #e1e6ef;
+  --on-surface-variant: #a6abb4;
+  --outline: #70767e;
+  --outline-variant: #434850;
+  --inverse-surface: #f8f9fe;
+  --inverse-on-surface: #535559;
+  --inverse-primary: #45617e;
+  --bg: var(--surface-container-lowest);
+  --surface: var(--surface-container);
+  --surface-pressed: var(--surface-bright);
+  --surface-inset: var(--surface-container-highest);
+  --text: var(--on-surface);
+  --dim: var(--on-surface-variant);
+  --border: var(--outline-variant);
+  --accent: var(--primary);
+  --accent-dark: var(--primary-container);
+  --on-accent: var(--on-primary);
+  --danger: #d93e36;
+  --radius: 60px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #000000;
+  overflow: hidden;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  font-family: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Samsung Wear pill keys; the M3 primary role (dark scheme
+   #acc9ea fill, #25425d on-primary foreground, primary container
+   #385571 with #d0e5ff on pressed) replaces the Samsung green.
+   Material 3 Expressive Wear OS roles at dense-reference sizes:
+   key grid 73x51.2 r60, drawer tool 116, IconButton 61 (formula
+   row) / 56 (in-view), compact secondary pill 52. Pressed state
+   shape-morphs every button role toward a squarer corner with the
+   same spring timing; selected (pending operator) takes the
+   primary fill with the emphasized foreground. */
+.skey {
+  border: none;
+  border-radius: 60px;
+  background: var(--surface-container);
+  color: var(--on-surface);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+  transition: background-color 90ms ease,
+    border-radius 180ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+.skey:active { background: var(--surface-bright); border-radius: 22px; }
+.skey-op { color: var(--primary); }
+.skey-clear { background: #d93e36; color: #ffffff; }
+.skey-clear:active { background: #b02f29; border-radius: 22px; }
+.skey-half { background: var(--secondary-container); color: var(--primary); }
+.skey-half:active { background: var(--surface-bright); border-radius: 22px; }
+.skey-eq { background: var(--primary); color: var(--on-primary); }
+.skey-eq:active { background: var(--primary-container); color: var(--on-primary-container); border-radius: 22px; }
+.skey-pending { background: var(--primary); color: var(--on-primary); }
+.skey-pending:active { background: var(--primary-container); color: var(--on-primary-container); border-radius: 22px; }
+
+.icon-btn {
+  border: none;
+  border-radius: 999px;
+  background: var(--surface-container);
+  color: var(--on-surface);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 0;
+  transition: background-color 90ms ease,
+    border-radius 180ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+.icon-btn:active { background: var(--surface-bright); border-radius: 20px; }
+
+.drawer-btn {
+  border: none;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--on-primary);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 0;
+  transition: background-color 90ms ease,
+    border-radius 180ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+.drawer-btn:active { background: var(--primary-container); color: var(--on-primary-container); border-radius: 38px; }
+
+.pill-btn {
+  border: none;
+  border-radius: 999px;
+  background: var(--surface-container-high);
+  color: var(--on-surface);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 0;
+  transition: background-color 90ms ease,
+    border-radius 180ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+.pill-btn:active { background: var(--surface-bright); border-radius: 20px; }
+.pill-btn:disabled { opacity: 0.4; }
+
+.row-btn {
+  border: none;
+  background: transparent;
+  color: var(--on-surface);
+  cursor: pointer;
+  text-align: left;
+  min-height: 0;
+  transition: background-color 90ms ease;
+}
+.row-btn:active { background: var(--surface-container); }
+
+.hist-scroll::-webkit-scrollbar { width: 0; }
+
+/* Navigation destinations in the fluid shell: bottom bar in Compact
+   and Medium, collapsed rail in Expanded, expanded rail in Large and
+   Extra-large. Selected state takes the primary accent pill. */
+.nav-btn {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+  padding: 0;
+  transition: background-color 90ms ease;
+}
+.nav-btn:active { background: rgba(255, 255, 255, 0.12); }
+@media (prefers-reduced-motion: reduce) {
+  .nav-btn { transition: none; }
+}
+
+/* Muse Charm breakpoint (max-width: 480px), designed under the Muse
+   Charm app skill: the Space itself serves the Charm, so no separate
+   companion " (Charm App)" duplicate is needed. Scoped to the Charm
+   host target because a tall phone is also under 480px wide and gets
+   the Compact layout instead; a square 480x480 viewport selects the
+   same Charm stage in breakpoints.ts. Above this block the Material
+   3 classes govern (compact under 600, medium 600-839, expanded
+   840-1199, large 1200-1599, extra-large 1600 and wider), evaluated
+   on the density-compensated width on Samsung DeX, which media
+   queries cannot express, so the class is chosen in breakpoints.ts
+   and stamped on the shell as data-bp. */
+@media (max-width: 480px) {
+  html[data-hatch-target="charm"] {
+    color-scheme: dark only;
+  }
+  html[data-hatch-target="charm"] body {
+    background: #000000;
+    overflow: hidden;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+}
+
+/* Formula caret: blinking primary bar positioned at the caret
+   boundary; the formula shifts horizontally to keep it visible on
+   long expressions. */
+.formula-caret {
+  animation: formula-caret-blink 1.06s step-end infinite;
+}
+@keyframes formula-caret-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+.formula-wrap {
+  transition: transform 160ms ease;
+}
+.formula-display:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+  border-radius: 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .formula-caret { animation: none; }
+  .formula-wrap { transition: none; }
+  .skey, .icon-btn, .drawer-btn, .pill-btn { transition: none; }
+}
+
+/* Refresh icon spin while the history refetch runs. */
+@keyframes ms-spin {
+  to { transform: rotate(360deg); }
+}
+.refresh-spin { animation: ms-spin 900ms linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .refresh-spin { animation: none; }
+}
+
+/* Assist drawer: snap animation when released or tapped; no transition
+   while dragging so the panel tracks the finger 1:1. */
+.assist-drawer {
+  transition: transform 340ms cubic-bezier(0.32, 0.72, 0, 1);
+  will-change: transform;
+}
+.assist-drawer.dragging { transition: none; }
+.assist-backdrop {
+  transition: opacity 340ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.assist-backdrop.dragging { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .assist-drawer,
+  .assist-backdrop { transition: none; }
+}

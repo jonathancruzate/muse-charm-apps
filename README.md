@@ -1,6 +1,6 @@
 # Muse Charm Apps — reusable templates
 
-A collection of seven purpose-built apps for the **Muse Charm**, the small
+A collection of nine purpose-built apps for the **Muse Charm**, the small
 round OLED companion device for Muse.
 Each app is a fullstack TypeScript artifact (React client + server actions +
 Drizzle schema) designed from the start for a ~2-inch round screen: glanceable
@@ -23,6 +23,8 @@ Fork one, swap in your own data source, and make it yours.
 | [messages](messages/) | **Messages (Charm App)** — one unified cross-platform conversation list: exactly one row per contact or group chat, newest first, with needs-reply markers and staged drafts. |
 | [email](email/) | **Email (Charm App)** — a unified Gmail + Outlook inbox: one newest-first list across both mailboxes, subject-based threading, and a read view per thread. |
 | [passes](passes/) | **Passes (Charm App)** — a passes wallet for movie tickets and other QR passes: tap for a full-screen scannable code, mark used, delete, and add new passes through an "Ask Muse to add a pass" handoff (there is no on-device form or file picker). |
+| [news](news/) | **News** — a glanceable stored edition of the day's top headlines: top story first, summaries from each article's own lede, an honest as-of label, an agent-run refresh, and a Continue with Muse in-Space chat pane (contract v3) for discussing any story. One Space serves every screen, Charm included. |
+| [calculator](calculator/) | **Calculator** — a calculator for every screen from one Space: a one-page 480 by 480 keypad on the Charm, a scientific panel on wider layouts, durable server-side history (50 entries, tap to recall), a tip calculator with split, and a unit converter. |
 
 ## Design principles
 
@@ -47,6 +49,11 @@ Every app in this repo follows the same Charm design system:
 - **Fullstack, always.** Every app has a server layer with durable state and
   published actions, so state changes (marking a package picked up, adding a
   pass, syncing dashboard data) persist and stay reachable by the agent.
+- **One Space, every screen (News, Calculator).** The two newest templates
+  are regular Spaces that serve the Charm through a host-gated Charm
+  breakpoint instead of a separate companion app: the same client lays out
+  for Charm, phone, tablet, desktop, and DeX, and the Charm layout is
+  selected by the host target, never by window size alone.
 
 ## Agent handoff: Continue with Muse
 
@@ -58,6 +65,14 @@ fires an agent task carrying the conversation context, so your Muse picks the
 thread up in chat and discusses the draft with you. A polling backstop
 (`listAgentRequests` / `markAgentRequestHandled`) guarantees the request is
 never lost or double-posted. See the per-app READMEs for the full contract.
+
+News carries the pattern furthest: its Continue with Muse is an
+in-Space chat pane (contract v3), opened from the app bar sparkle,
+where per-story chips and messages carry an origin binding and
+Muse answers in the pane and writes changes back to the story.
+Calculator is the exception that proves the rule's scope: it has
+no handoff at all, because its only server state is the history
+its own actions serve.
 
 In Messages and Email, the handoff carries a draft mode. The read view's
 draft is editable in place, and three pills offer **Continue with Muse**
@@ -101,7 +116,3 @@ jdtimothy.
 
 [MIT](LICENSE) — © 2026 jonathancruzate
 ([github.com/jonathancruzate](https://github.com/jonathancruzate)).
-
-## Install with Muse
-
-Give your Muse this prompt: "Install the Muse Charm app templates I want from https://github.com/jonathancruzate/muse-charm-apps, read the README, set them up for me, and show me how to use them."

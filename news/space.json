@@ -1,0 +1,22 @@
+{
+  "description": "Glanceable top news headlines with summaries and as-of time.",
+  "entry": "client/dist/index.html",
+  "managedCronJobs": [],
+  "name": "News",
+  "platformVersion": 33,
+  "runtime": "typescript",
+  "slug": "news",
+  "targets": [
+    "mobile",
+    "desktop",
+    "widget",
+    "charm"
+  ],
+  "widgets": [
+    {
+      "id": "default",
+      "name": "Top headlines",
+      "refreshMinutes": 60
+    }
+  ]
+}

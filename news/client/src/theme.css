@@ -1,0 +1,163 @@
+/* News theme: Material 3 roles from this Space's own icon.
+   Palette note (Phase 2 retheme, Dec 31, 2026): icon icon.webp
+   (a folded newspaper: cream paper, tan text lines, and a small
+   red star badge). Seed #c9aa88, the icon's tan text tone (median
+   of the sampled text-line pixels). The icon's red badge was
+   rejected as the seed: it is too small and danger-adjacent.
+   Scheme: Google material-color-utilities SchemeTonalSpot,
+   spec 2025, standard contrast, applied only through M3 color
+   roles (primary/secondary/tertiary, containers with paired on
+   colors, surfaces from the neutral and neutral-variant
+   palettes). Semantic colors are never themed: --danger keeps
+   its prior values byte-identical (#b3261e light, #ff9d97 dark
+   and Charm). Prior theme was the device accent dusty rose
+   #dbb6bd. Charm target locks to true black with the fleet
+   Charm tokens, its accent following the scheme dark primary. */
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+@custom-variant charm (&:where([data-hatch-target="charm"], [data-hatch-target="charm"] *));
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 40px;
+  --text-5xl: 48px;
+  --text-5xl--line-height: 52px;
+}
+
+:root {
+  color-scheme: light dark;
+  --bg: #fff8f4;
+  --surface: #ffffff;
+  --surface-dim: #fbebdd;
+  --surface-pressed: #f1dfcf;
+  --text: #3b3125;
+  --dim: #6a5d50;
+  --icon: #725b41;
+  --border: #bfafa0;
+  --primary: #80571f;
+  --primary-text: #fff7f3;
+  --accent: #80571f;
+  --on-accent: #fff7f3;
+  --close: #e9d7c6;
+  --close-text: #3b3125;
+  --danger: #b3261e;
+  --radius: 20px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface-dim);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--primary);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #120d08;
+    --surface: #18120b;
+    --surface-dim: #201810;
+    --surface-pressed: #2e2419;
+    --text: #f4e2d2;
+    --dim: #b8a899;
+    --icon: #dfc2a2;
+    --border: #51463a;
+    --primary: #ecbe8a;
+    --primary-text: #583a11;
+    --accent: #ecbe8a;
+    --on-accent: #583a11;
+    --close: #2e2419;
+    --close-text: #f4e2d2;
+    --danger: #ff9d97;
+  }
+}
+
+/* Charm: true black, neutral rows, scheme tan action pills. */
+html[data-hatch-target="charm"] {
+  color-scheme: dark only;
+  --bg: #000000;
+  --surface: #2c2c2c;
+  --surface-dim: #1c1c1c;
+  --surface-pressed: #3d3d3d;
+  --text: #f5f6fa;
+  --dim: #b9bec6;
+  --icon: #8f9191;
+  --border: #1c1c1c;
+  --primary: #ecbe8a;
+  --primary-text: #583a11;
+  --accent: #ecbe8a;
+  --on-accent: #583a11;
+  --close: #707070;
+  --close-text: #f5f6fa;
+  --danger: #ff9d97;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface-dim);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--primary);
+}
+
+@layer base {
+  body {
+    touch-action: manipulation;
+    background: var(--bg);
+    color: var(--text);
+    font-family:
+      system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+      sans-serif;
+  }
+  button,
+  [role="button"],
+  select,
+  summary,
+  input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2rem;
+  }
+}
+
+.pressable {
+  transition:
+    opacity 300ms ease,
+    background-color 300ms ease,
+    border-radius 220ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+.pressable:active {
+  opacity: 0.85;
+}
+.row-pressable {
+  transition:
+    background-color 300ms ease,
+    opacity 300ms ease;
+}
+.row-pressable:active {
+  background: var(--surface-pressed);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pressable,
+  .row-pressable {
+    transition: none;
+  }
+}
+
+@keyframes news-presence {
+  0%, 60%, 100% { opacity: 0.25; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-2px); }
+}
+.presence-dot {
+  animation: news-presence 1.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .presence-dot { animation: none; }
+}
